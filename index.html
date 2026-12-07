@@ -125,6 +125,7 @@ video.tut{width:100%;border-radius:12px;background:#000;margin-top:8px;max-heigh
 <script>
 const CONFIG = { url: 'https://fzkrlpyzlsurddluyucu.supabase.co', key: 'sb_publishable_NaewFt9CyvgE44N8zrIpWw_WeqyzaT9' };
 const ALAMAT_RA = 'Rumah Aspirasi, Jl. Masjid Baiturrahman No. 22, Berngam, Binjai Kota';
+const TIKTOK='rumahaspirasi_arridhan',TT_URL='https://www.tiktok.com/@'+TIKTOK;
 
 /* ---------- Ikon ---------- */
 const P={
@@ -155,6 +156,7 @@ const P={
  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
  shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+ tt:'<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.5 2.6 2.4 4.3 5 4.5"/>',
 };
 const ic=(n,s=20,c='currentColor')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]||''}</svg>`;
 
@@ -430,7 +432,7 @@ async function doUbahPutus(id,ok){const a=$('#as').value.trim();if(!ok&&!a)retur
    TAHAP 2 — pengaturan master, pendatang, suara, peran tim, privasi,
    ambulans + armada + sopir dadakan, pengajuan akses ke master
    ===================================================================== */
-const FITUR=[['daftar','Pendaftaran warga baru'],['pendatang','Akses pendatang'],['dukcapil','Urus dokumen Dukcapil'],['lampu','Lapor lampu jalan'],['lingkungan','Jalan & lingkungan'],['bansos','Bansos & BPJS'],['pelayanan','Pelayanan publik'],['ambulans','Ambulans gratis'],['usulan','Usulan pembangunan'],['reses','Reses DPRD']];
+const FITUR=[['daftar','Pendaftaran warga baru'],['pendatang','Akses pendatang'],['dukcapil','Urus dokumen Dukcapil'],['lampu','Lapor lampu jalan'],['lingkungan','Jalan & lingkungan'],['bansos','Bansos & BPJS'],['pelayanan','Pelayanan publik'],['ambulans','Ambulans gratis'],['usulan','Usulan pembangunan'],['reses','Reses DPRD'],['news','News update TikTok']];
 let PENG={fitur:{daftar:'aktif',pendatang:'aktif',dukcapil:'aktif',lampu:'aktif',lingkungan:'aktif',bansos:'aktif',pelayanan:'aktif',ambulans:'segera',usulan:'segera',reses:'segera'},perawatan:{aktif:false,pesan:'',sampai:''},segera:[],admin_verifikasi:true};
 const F=k=>(PENG.fitur||{})[k]||'aktif';
 /* Akses fitur per kelompok warga (diatur master) */
@@ -691,6 +693,7 @@ function wargaHome(){
  <h1>${pd?'Halo, '+esc(ME.nama.split(' ')[0]):'Warga bersuara, kami bergerak'}</h1><p>${pd?'Akses pendatang Kota Binjai. Layanan yang dibuka untuk Anda:':'Unggah persyaratan atau laporan, tim kami teruskan ke instansi terkait.'}</p><div class="gratis">GRATIS — LAPORKAN JIKA ADA YANG MEMINTA UANG</div></div>
  <div class="w lift">${q.length?`<div class="quick">${q.map(([k,i,bg,n])=>`<button style="background:${bg}" class="${F(k)==='segera'?'soon':''}" onclick="${F(k)==='segera'?`push(()=>vSegera('${n}'))`:`segera('${n}')`}">${ic(i,18)} ${n}</button>`).join('')}</div>`:''}
  ${sh('ambulans')?`<div class="amb ${F('ambulans')==='segera'?'soon':''}" onclick="${F('ambulans')==='segera'?`push(()=>vSegera('Ambulans gratis','Antar-jemput pasien ke rumah sakit, gratis untuk warga Kota Binjai.'))`:'push(vAmbulans)'}"><div class="ic">${ic('amb',22)}</div><div style="flex:1"><b>Ambulans gratis</b><span>Antar-jemput pasien ke rumah sakit${F('ambulans')==='segera'?' · segera hadir':''}</span></div>${ic('chev')}</div>`:''}
+ ${F('news')!=='mati'?kartuNews():''}
  ${sh('dukcapil')?`<h3 class="sec">Urus dokumen Dukcapil</h3><div class="g3">${d.map(([n,v])=>`<div class="doc ${F('dukcapil')==='segera'?'soon':''}" onclick="${F('dukcapil')==='segera'?`push(()=>vSegera('Urus dokumen Dukcapil'))`:`push(()=>vDukcapil('${n}'))`}"><div class="ic">${ic(v.i)}</div>${n}</div>`).join('')}</div>`:''}
  ${t.length?`<h3 class="sec">Laporkan masalah</h3><div class="g2">${t.map(([k,i,c,n,s,bg,bd])=>`<div class="tile ${F(k)==='segera'?'soon':''}" style="background:${bg};border-color:${bd}" onclick="${F(k)==='segera'?`push(()=>vSegera('${n}'))`:`push(()=>vLapor('${k}'))`}"><div class="ic" style="background:${c}">${ic(i)}</div><b>${n}</b><span>${s}</span></div>`).join('')}</div>`:''}
  ${sg.length?`<h3 class="sec">Segera hadir</h3>${sg.map(s=>`<div class="card"><span class="pill menunggu">Segera hadir</span><h3 style="font-size:14.5px;margin-top:6px">${esc(s.judul)}</h3>${s.ket?`<p class="muted">${esc(s.ket)}</p>`:''}</div>`).join('')}`:''}
@@ -768,6 +771,7 @@ function vAkun(){const lv=NAMA_PERAN[ME.role]||'Warga Rumah Aspirasi';const w=ME
  <div class="up li" onclick="push(vGantiHp)"><div class="nm">Ganti nomor WhatsApp<small>Nomor baru dipakai untuk masuk</small></div>${ic('chev')}</div>
  ${w?`<div class="up li" onclick="push(vPerbaruiData)"><div class="nm">Perbarui data diri<small>Nama, NIK, alamat, kelurahan · diperiksa tim</small></div>${ic('chev')}</div>`:''}
  ${isStaf()?`<div class="up li" onclick="push(vPanduanTim)"><div class="nm">Video tutorial tim<small>Cara kerja sesuai peran Anda</small></div>${ic('chev')}</div>`:''}
+ ${F('news')!=='mati'?`<div class="up li" onclick="push(vNews)"><div class="nm">News update TikTok<small>Postingan terbaru @${TIKTOK}</small></div>${ic('chev')}</div>`:''}
  <div class="up li" onclick="push(vAturan)"><div class="nm">Aturan & sanksi<small>Baca sebelum melapor</small></div>${ic('chev')}</div></div>
  <div class="card"><b>Tentang RASA</b><p class="muted" style="margin-top:6px">RASA (Rumah ASpirasi Arridhan) adalah aplikasi bantuan warga gratis dari Rumah Aspirasi oleh Arridhan Pranoto, Anggota DPRD Kota Binjai. Bukan layanan resmi pemerintah; laporan diteruskan ke dinas terkait.</p><p class="muted" style="margin-top:6px">${ALAMAT_RA}</p></div>
  <div class="card"><b>Darurat?</b><p class="muted">Hubungi layanan resmi.</p><div class="row" style="margin-top:8px"><a class="btn r s" href="tel:112">112 Darurat</a><a class="btn r s" href="tel:119">119 Ambulans</a></div></div>
@@ -809,7 +813,7 @@ async function admin(){
  const per=['dukcapil','lampu','lingkungan','bansos','pelayanan'].map(k=>[k,ls.filter(l=>katKey(l.kategori)===k).length]);const mx=Math.max(1,...per.map(x=>x[1]));
  const now=new Date().toLocaleDateString('id-ID',{month:'long',year:'numeric'});const amb=am.filter(a=>['menunggu','ditinjau'].includes(a.status));
  render(`${perawatanAktif()?'<div class="banner">Mode pemeliharaan aktif — warga melihat layar pemeliharaan</div>':''}<div class="adm"><small>RASA · ${isMaster()?'Master':'Admin pusat'}</small><h1>Dasbor</h1><small>Semua layanan · semua kecamatan · ${now}</small>
- <div class="chips"><span class="chip" onclick="SUB='tim';go('orang')">Kelola tim & sopir</span><span class="chip red" onclick="gantiModeSopir(true)">Mode sopir</span>${isMaster()?`<span class="chip wh" onclick="push(vPengaturan)">⚙️ Pengaturan</span>`:''}<span class="chip" onclick="push(vPanduanTim)">▶ Video tutorial</span>
+ <div class="chips"><span class="chip" onclick="SUB='tim';go('orang')">Kelola tim & sopir</span><span class="chip red" onclick="gantiModeSopir(true)">Mode sopir</span>${isMaster()?`<span class="chip wh" onclick="push(vPengaturan)">⚙️ Pengaturan</span>`:''}<span class="chip" onclick="push(vPanduanTim)">▶ Video tutorial</span><span class="chip" onclick="push(vNews)">📰 News update</span>
  ${ak.length?`<span class="chip yel" onclick="push(vAkses)">Permintaan akses data (${ak.length})</span>`:''}${amb.length?`<span class="chip yel" onclick="go('ambulans')">Ambulans menunggu (${amb.length})</span>`:''}${wv.length?`<span class="chip yel" onclick="SUB='menunggu';go('orang')">Verifikasi warga (${wv.length})</span>`:''}${ps.length?`<span class="chip yel" onclick="SUB='perubahan';go('orang')">Perubahan data (${ps.length})</span>`:''}${rs.length?`<span class="chip yel" onclick="SUB='reset';go('orang')">Lupa PIN (${rs.length})</span>`:''}</div></div>
  <div class="w"><button class="btn y" style="margin:0 0 12px" onclick="push(()=>vBantu())">🏠 Bantu warga datang langsung</button><div class="stats"><div class="stat"><b style="color:var(--r)">${c(lewat)}</b><span>Lewat batas</span></div><div class="stat"><b style="color:var(--b)">${c(l=>l.status==='diterima')}</b><span>Baru masuk</span></div><div class="stat"><b style="color:var(--o)">${c(l=>['diteruskan','diproses'].includes(l.status))}</b><span>Di dinas</span></div><div class="stat"><b style="color:var(--g)">${c(l=>l.status==='selesai')}</b><span>Selesai</span></div></div>
  <div class="card bars"><b>Laporan per layanan</b>${per.map(([k,n])=>`<div class="r" onclick="FK='${k}';go('laporan')"><span>${KAT[k].n}</span><div class="t"><i style="width:${n/mx*100}%;background:${KAT[k].c}"></i></div><b>${n}</b></div>`).join('')}</div>
@@ -1006,6 +1010,7 @@ async function relawan(){if(TAB==='akun')return vAkun();if(TAB==='tutorial')retu
  const ls=await API.semua();const tg=ls.filter(l=>l.ditugaskan_ke===ME.id),ak=tg.filter(l=>AKTIF.includes(l.status)),bt=ls.filter(l=>l.dibantu_oleh===ME.id);
  render(`<div class="hdr">${brand()}<h1>Halo, ${esc(ME.nama.split(' ')[0])}</h1><p>Tim Rumah Aspirasi · Relawan, ujung tombak di lapangan.</p></div>
  <div class="w"><button class="btn y" style="margin:0 0 10px" onclick="push(()=>vBantu())">🏠 Bantu warga</button>
+ ${F('news')!=='mati'?kartuNews():''}
  <button class="btn o" style="margin:0 0 4px" onclick="go('layanan')">${ic('user',16)} Lapor / urus untuk diri saya sendiri</button>
  <h3 class="sec">Tugas dari admin (${ak.length} aktif)</h3>${ak.map(aItem).join('')||'<div class="card empty">Belum ada tugas aktif.</div>'}
  ${tg.length>ak.length?`<h3 class="sec">Tugas selesai</h3>${tg.filter(l=>!AKTIF.includes(l.status)).map(aItem).join('')}`:''}
@@ -1125,6 +1130,19 @@ function selesaiBantu(l){const B=BANTU;
 setInterval(()=>{if(isTim()&&!LOCKED&&Date.now()-LAST>5*60e3)kunci()},15e3);
 function kunci(){LOCKED=true;render(`<div class="hero"><img src="logo.png"><h2>Terkunci</h2><p>Tidak aktif 5 menit. Masukkan PIN.</p></div><div class="w"><div class="card"><input id="pin" class="pin" type="password" inputmode="numeric" maxlength="6"><button class="btn" onclick="buka()">Buka</button><button class="btn o" onclick="LOCKED=false;keluar()">Keluar</button></div></div>`)}
 async function buka(){try{await API.login(ME.hp,$('#pin').value.trim());LOCKED=false;LAST=Date.now();home()}catch(e){toast('PIN salah')}}
+
+/* ---------- News update TikTok ---------- */
+const kartuNews=()=>`<div class="amb" style="background:#111;margin-top:12px" onclick="push(vNews)"><div class="ic" style="color:#111">${ic('tt',22)}</div><div style="flex:1"><b>News update</b><span>Postingan terbaru TikTok Rumah Aspirasi</span></div>${ic('chev')}</div>`;
+function vNews(){
+ render(bar('News update','TikTok @'+TIKTOK)+`<div class="w">
+ <a class="btn" style="background:#111;margin:0 0 12px" href="${TT_URL}" target="_blank" rel="noopener">${ic('tt',18)} Buka akun TikTok Rumah Aspirasi</a>
+ <div class="info">${ic('info',18)}<span>Ketuk salah satu postingan di bawah untuk menontonnya di aplikasi TikTok. Jangan lupa <b>follow</b> agar tidak ketinggalan info terbaru.</span></div>
+ <div class="card" style="padding:8px;min-height:200px"><div id="ttbox"><blockquote class="tiktok-embed" cite="${TT_URL}" data-unique-id="${TIKTOK}" data-embed-type="creator" style="max-width:780px;min-width:288px;margin:0"><section><a target="_blank" href="${TT_URL}?refer=creator_embed">@${TIKTOK}</a></section></blockquote></div>
+ <p class="muted" id="ttload" style="text-align:center;padding:10px">Memuat postingan terbaru…</p></div>
+ <a class="btn o" href="${TT_URL}" target="_blank" rel="noopener">Lihat semua postingan di TikTok</a></div>`+navKu());
+ document.querySelectorAll('script[data-tt]').forEach(x=>x.remove());const s=document.createElement('script');s.src='https://www.tiktok.com/embed.js';s.async=true;s.dataset.tt=1;
+ s.onload=()=>{const e=$('#ttload');if(e)e.remove()};s.onerror=()=>{const e=$('#ttload');if(e)e.innerHTML='Postingan tidak dapat dimuat di sini. Ketuk tombol di atas untuk membuka TikTok.'};document.body.appendChild(s);
+ setTimeout(()=>{const e=$('#ttload');if(e&&$('#ttbox iframe'))e.remove()},8000)}
 
 /* ---------- Mulai ---------- */
 (async()=>{try{await API.init();await API.pengaturan();ME=await API.me()}catch(e){console.error(e);if(!DEMO){render('<div class="w"><div class="card" style="text-align:center"><b>Tidak ada koneksi internet</b><p class="muted">Periksa data/WiFi lalu coba lagi.</p><button class="btn" onclick="location.reload()">Coba lagi</button></div></div>');return}}
