@@ -1177,8 +1177,8 @@ function vNews(){
 
 /* ---------- Mulai ---------- */
 (async()=>{try{await API.init();await API.pengaturan();ME=await API.me()}catch(e){console.error(e);if(!DEMO){render('<div class="w"><div class="card" style="text-align:center"><b>Tidak ada koneksi internet</b><p class="muted">Periksa data/WiFi lalu coba lagi.</p><button class="btn" onclick="location.reload()">Coba lagi</button></div></div>');return}}
- await pushCek();await home();bukaTujuan();if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})})();
+ await pushCek();await home();bukaTujuan();if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{})})();
 </script>
-<script src="cetak.js"></script>
+<script src="cetak.js?v=18"></script>
 </body>
 </html>
