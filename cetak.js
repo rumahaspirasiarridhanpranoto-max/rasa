@@ -244,7 +244,7 @@ async function bukaKunci(b){const pin=$('#kpin').value.trim();if(!/^\d{6}$/.test
  const {data,error}=await sb.rpc('kunci_pemulihan',{p_pin:pin});const i=$('#kpin');if(!i)return;i.value='';b.disabled=false;
  if(error)return toast(errMsg(error));if(data.status==='terkunci'){tutupKunci();return toast('Terlalu banyak salah. Coba lagi 15 menit lagi.')}
  if(data.status!=='ok')return toast(data.sisa>0?`PIN salah. Sisa ${data.sisa} percobaan`:'PIN salah. Dikunci 15 menit.');
- $('#kform').innerHTML=`<p style="font-family:monospace;font-size:18px;font-weight:700;margin-top:10px;word-break:break-all">${esc(data.kode)}</p><p class="muted">Otomatis tersembunyi dalam 1 menit.</p><button class="btn o s" onclick="tutupKunci()">Sembunyikan</button>`;setTimeout(tutupKunci,60000)}
+ $('#kform').innerHTML=`<p style="font-family:monospace;font-size:18px;font-weight:700;margin-top:10px;word-break:break-all">${esc(data.kode)}</p><button class="btn s" onclick="salinKunci(this)" data-k="${esc(data.kode)}">Salin kunci</button><p class="muted">Otomatis tersembunyi dalam 1 menit.</p><button class="btn o s" onclick="tutupKunci()">Sembunyikan</button>`;setTimeout(tutupKunci,60000)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)tutupKunci()});
 
 /* ----- Ganti nomor dengan OTP WhatsApp dari tim ----- */
@@ -263,3 +263,4 @@ async function aNomor(head){if(DEMO)return toast('Tidak tersedia di mode demo');
  render(head('Ganti nomor','Kirim kode OTP lewat WhatsApp')+`<div class="warn"><b>Pastikan dulu</b> lewat telepon atau nomor lama bahwa pemilik akun memang meminta ganti nomor.</div>${ls.map(g=>`<div class="card"><h3>${esc(g.nama)}</h3><p>${esc(namaPeran(g))} · ${jamF(g.created_at)}</p><p style="margin-top:6px">${esc(g.hp_lama)} → <b>${esc(g.hp_baru)}</b></p><div id="ko${g.id}"><button class="btn s" onclick="buatOtp(${g.id})">${g.status==='terkirim'?'Buat kode baru':'Buat kode OTP'}</button></div></div>`).join('')||'<div class="card empty">Tidak ada permintaan.</div>'}</div>`+navA())}
 async function buatOtp(id){try{const r=await rpcN('ganti_nomor_kode',{p_id:id});const ps=`Kode OTP ganti nomor RASA Anda: ${r.kode}\n\nBerlaku 15 menit. Jangan berikan kode ini kepada siapa pun. Abaikan pesan ini bila Anda tidak memintanya.\n\nTim Rumah Aspirasi`;
  $('#ko'+id).innerHTML=`<a class="btn g s" target="_blank" href="${waLink(r.hp,ps)}">${ic('wa',16)} Kirim OTP lewat WhatsApp</a><button class="btn o s" onclick="buatOtp(${id})">Buat kode baru</button>`}catch(e){toast(errMsg(e));aOrang()}}
+async function salinKunci(b){try{await navigator.clipboard.writeText(b.dataset.k);toast('Tersalin. Tempel di aplikasi Kata Sandi')}catch(e){toast('Tidak bisa menyalin. Tekan lama kodenya')}}
