@@ -244,10 +244,8 @@ const API={
   const {data}=await sb.from('reset_pin').select('*,profile:profiles(id,nama,hp,nik,kecamatan,kelurahan,role)').eq('status','menunggu').order('created_at');return data||[]},
  async pinSementara(pid){if(DEMO){const pin=String(Math.floor(Math.random()*1e6)).padStart(6,'0');const us=LS.get('users',[]);Object.assign(us.find(u=>u.id===pid),{pin,wajib_ganti_pin:true});LS.set('users',us);LS.set('reset',LS.get('reset',[]).map(r=>r.profile_id===pid?{...r,status:'selesai'}:r));return pin}
   const {data,error}=await sb.rpc('buat_pin_sementara',{p_profile:pid});if(error)throw Error(/KHUSUS_MASTER/.test(error.message)?'PIN akun tim hanya bisa direset oleh master':error.message);return data},
- async gantiPin(pin){if(DEMO){const us=LS.get('users',[]);Object.assign(us.find(u=>u.id===ME.id),{pin,wajib_ganti_pin:false});LS.set('users',us);return}
-  const {error}=await sb.auth.updateUser({password:pin});if(error&&!/same/i.test(error.message))throw Error(error.message);await sb.rpc('pin_sudah_diganti')},
- async gantiHp(hp){if(DEMO){const us=LS.get('users',[]);if(us.some(u=>u.hp===hp))throw Error('Nomor sudah dipakai akun lain');Object.assign(us.find(u=>u.id===ME.id),{hp});LS.set('users',us);return}
-  const {error}=await sb.rpc('ganti_hp',{p_hp:hp});if(error)throw Error(/HP_DIPAKAI/.test(error.message)?'Nomor ini sudah dipakai akun lain':/FORMAT/.test(error.message)?'Nomor harus diawali 08':error.message)},
+ async gantiPin(pin,lama){if(DEMO){if(!ME.wajib_ganti_pin&&(LS.get('users',[]).find(u=>u.id===ME.id)||{}).pin!==lama)throw Error('PIN lama salah');const us=LS.get('users',[]);Object.assign(us.find(u=>u.id===ME.id),{pin,wajib_ganti_pin:false});LS.set('users',us);return}
+  const {data,error}=await sb.rpc('ganti_pin',{p_lama:lama||'',p_baru:pin});if(error)throw Error(errMsg(error));if(data!=='ok')throw Error({salah:'PIN lama salah',terkunci:'Terlalu banyak salah. Coba lagi 15 menit lagi',sama:'PIN baru tidak boleh sama dengan PIN lama',format:'PIN harus 6 angka'}[data]||'Gagal mengganti PIN')},
  async ajukanPerubahan(data,dok){if(DEMO){const r=LS.get('ubah',[]);r.push({id:Date.now(),profile_id:ME.id,data,dok_path:dok,status:'menunggu',created_at:nowISO()});LS.set('ubah',r);return}
   const dok_path=dok?await API.up('ktp',ME.id,dok,'ubah'):null;const {error}=await sb.from('perubahan_data').insert({profile_id:ME.id,data,dok_path});if(error)throw Error(error.message)},
  async perubahanSaya(){if(DEMO)return LS.get('ubah',[]).filter(r=>r.profile_id===ME.id).reverse();
@@ -365,18 +363,11 @@ async function cekNotif(){try{const n=await API.notif(ME.id);const a=n.find(g=>g
 async function vNotif(){const n=(await API.notif(ME.id)).filter(g=>g.status!=='diterima');if(n[0])LS.set('nseen_'+ME.id,n[0].created_at);
  render(`<div class="hdr"><h1>Notifikasi</h1><p>Kabar perkembangan laporan Anda</p></div><div class="w">${n.map(g=>`<div class="card li" onclick="push(()=>vStatus(${g.laporan_id}))"><div><p class="k">${g.laporan?.kode||''} · ${tgl(g.created_at)}</p><h3>${STL[g.status]}</h3><p>${esc(g.catatan||'')}</p></div></div>`).join('')||'<div class="card empty">Belum ada kabar baru.</div>'}</div>`+navW())}
 function vGantiPin(wajib){render((wajib?`<div class="hdr">${brand()}<h1>Buat PIN baru</h1><p>Anda masuk dengan PIN sementara. Buat PIN baru yang hanya Anda ketahui.</p></div>`:bar('Ganti PIN','6 angka'))+`<div class="w"><div class="card">
- <div class="row"><div><label class="lbl" style="margin-top:0">PIN baru</label><input id="p1" class="pin" type="password" inputmode="numeric" maxlength="6"></div><div><label class="lbl" style="margin-top:0">Ulangi PIN</label><input id="p2" class="pin" type="password" inputmode="numeric" maxlength="6"></div></div></div>
+ ${wajib?'':'<label class="lbl" style="margin-top:0">PIN lama</label><input id="p0" class="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" style="margin-bottom:12px">'}<div class="row"><div><label class="lbl" style="margin-top:0">PIN baru</label><input id="p1" class="pin" type="password" inputmode="numeric" maxlength="6"></div><div><label class="lbl" style="margin-top:0">Ulangi PIN</label><input id="p2" class="pin" type="password" inputmode="numeric" maxlength="6"></div></div></div>
  <button class="btn" onclick="doGantiPin(${wajib?1:0})">Simpan PIN</button>${wajib?'<button class="btn o" onclick="keluar()">Keluar</button>':''}</div>`)}
 async function doGantiPin(w){const a=$('#p1').value.trim();if(!/^\d{6}$/.test(a))return toast('PIN harus 6 angka');if(a!==$('#p2').value.trim())return toast('PIN tidak sama');
- try{await API.gantiPin(a);ME.wajib_ganti_pin=false;toast('PIN baru tersimpan');if(w)go('home');else pop()}catch(e){toast(e.message)}}
-function vGantiHp(){render(bar('Ganti nomor WhatsApp','')+`<div class="w"><div class="card"><p class="muted">Nomor sekarang</p><p><b>${esc(ME.hp)}</b></p>
- <label class="lbl">Nomor WhatsApp baru</label><input id="hb" inputmode="tel" placeholder="0812-xxxx-xxxx">
- <label class="lbl">Masukkan PIN Anda untuk konfirmasi</label><input id="pk" class="pin" type="password" inputmode="numeric" maxlength="6"></div>
- <div class="info">${ic('info',18)}<span>Setelah diganti, masuk dengan <b>nomor baru</b> dan PIN yang sama.</span></div>
- <button class="btn" onclick="doGantiHp()">Ganti nomor</button></div>`)}
-async function doGantiHp(){const hb=$('#hb').value.replace(/\D/g,''),pk=$('#pk').value.trim();if(!/^08\d{8,12}$/.test(hb))return toast('Nomor harus diawali 08');if(hb===ME.hp)return toast('Nomor sama dengan sekarang');
- try{await API.login(ME.hp,pk)}catch(e){return toast('PIN salah')}
- try{await API.gantiHp(hb);ME.hp=hb;toast('Nomor berhasil diganti');pop()}catch(e){toast(e.message)}}
+ const lama=w?'':$('#p0').value.trim();if(!w&&!/^\d{6}$/.test(lama))return toast('Masukkan PIN lama');
+ try{await API.gantiPin(a,lama);ME.wajib_ganti_pin=false;toast('PIN baru tersimpan');if(w)go('home');else pop()}catch(e){toast(e.message)}}
 let UBAH_DOK=null;
 async function vPerbaruiData(){UBAH_DOK=null;const rw=await API.perubahanSaya();const pend=rw.find(r=>r.status==='menunggu'),last=rw[0];
  render(bar('Perbarui data diri','Diperiksa Tim Rumah Aspirasi')+`<div class="w">
@@ -768,7 +759,7 @@ function vAkun(){const lv=NAMA_PERAN[ME.role]||'Warga Rumah Aspirasi';const w=ME
  ${w&&ME.jenis_warga!=='pendatang'?`<div class="card"><b>Ingin ikut membantu?</b><label class="chk"><input type="checkbox" id="mr" ${String(ME.minat_peran||'').includes('relawan')?'checked':''} onchange="simpanMinat()"><span>Saya bersedia menjadi <b>relawan</b></span></label><label class="chk"><input type="checkbox" id="ms" ${String(ME.minat_peran||'').includes('sopir')?'checked':''} onchange="simpanMinat()"><span>Saya bisa menjadi <b>sopir ambulans</b> dadakan</span></label></div>`:''}
  ${kartuPush()}<div class="card"><b>Pengaturan akun</b>
  <div class="up li" onclick="push(()=>vGantiPin())"><div class="nm">Ganti PIN<small>Ubah PIN untuk masuk</small></div>${ic('chev')}</div>
- <div class="up li" onclick="push(vGantiHp)"><div class="nm">Ganti nomor WhatsApp<small>Nomor baru dipakai untuk masuk</small></div>${ic('chev')}</div>
+ <div class="up li" onclick="push(vGantiHp)"><div class="nm">Ganti nomor WhatsApp<small>Perlu kode OTP dari tim lewat WhatsApp</small></div>${ic('chev')}</div>
  ${w?`<div class="up li" onclick="push(vPerbaruiData)"><div class="nm">Perbarui data diri<small>Nama, NIK, alamat, kelurahan · diperiksa tim</small></div>${ic('chev')}</div>`:''}
  ${isStaf()?`<div class="up li" onclick="push(vPanduanTim)"><div class="nm">Video tutorial tim<small>Cara kerja sesuai peran Anda</small></div>${ic('chev')}</div>`:''}
  ${F('news')!=='mati'?`<div class="up li" onclick="push(vNews)"><div class="nm">News update TikTok<small>Postingan terbaru @${TIKTOK}</small></div>${ic('chev')}</div>`:''}
@@ -871,9 +862,10 @@ async function doTugaskan(id,uid,nm){try{await API.tugaskan(id,uid);await API.ca
 let SUB='menunggu';
 async function aOrang(){
  const verif=isMaster()||PENG.admin_verifikasi!==false;
- const tabs=[...(verif?[['menunggu','Pendaftar baru'],['perubahan','Perubahan data'],['reset','Lupa PIN']]:[]),['warga','Warga'],['tim','Tim & sopir'],['minat','Ingin jadi tim'],['armada','Armada & fasilitas']];
+ const tabs=[...(verif?[['menunggu','Pendaftar baru'],['perubahan','Perubahan data'],['reset','Lupa PIN']]:[]),['nomor','Ganti nomor'],['warga','Warga'],['tim','Tim & sopir'],['minat','Ingin jadi tim'],['armada','Armada & fasilitas']];
  if(!tabs.some(t=>t[0]===SUB))SUB=tabs[0][0];
  const head=(t,s)=>`<div class="adm"><h1>${t}</h1><small>${s}</small></div><div class="w"><div class="chips" style="margin-bottom:12px">${tabs.map(([k,n])=>`<span class="chip ${SUB===k?'on':''}" onclick="SUB='${k}';aOrang()">${n}</span>`).join('')}</div>`;
+ if(SUB==='nomor')return aNomor(head);
  if(SUB==='reset'){const rs=await API.daftarReset();return render(head('Lupa PIN','Pastikan lewat WhatsApp bahwa itu benar pemilik akun')+`${rs.map(r=>`<div class="card li" onclick="push(()=>aReset('${r.profile.id}'))"><div><h3>${esc(r.profile.nama)}</h3><p>${esc(r.profile.hp)} · ${esc(r.profile.kelurahan||'')} · ${tglp(r.created_at)}</p></div><span class="pill menunggu">Minta reset</span></div>`).join('')||'<div class="card empty">Tidak ada permintaan.</div>'}</div>`+navA())}
  if(SUB==='perubahan'){const ps=await API.daftarPerubahan();return render(head('Perubahan data','Bandingkan data lama dan baru')+`${ps.map(r=>`<div class="card li" onclick="push(()=>aUbah(${r.id}))"><div><h3>${esc(r.profile.nama)}</h3><p>Ubah: ${Object.keys(r.data).join(', ')} · ${tglp(r.created_at)}</p></div><span class="pill menunggu">Periksa</span></div>`).join('')||'<div class="card empty">Tidak ada permintaan.</div>'}</div>`+navA())}
  if(SUB==='tim')return aTim(head);
@@ -1159,7 +1151,7 @@ async function bukaTujuan(){const h=(TUJUAN||'').replace(/^#/,'');if(!h||LOCKED|
  const m=h.match(/^(lap|amb)-(\d+)$/);STACK=[];BANTU=null;
  if(m)return push(m[1]==='lap'?()=>vStatus(+m[2]):()=>vAmbAdmin(+m[2]));
  if(h==='akses'&&isMaster())return push(vAkses);if(h==='izin')return push(vIzin);
- if(['menunggu','minat','reset','perubahan'].includes(h)&&!ME.mode_sopir){SUB=h;go('orang')}}
+ if(['menunggu','minat','reset','perubahan','nomor'].includes(h)&&!ME.mode_sopir){SUB=h;go('orang')}}
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.tujuan){TUJUAN=e.data.tujuan;bukaTujuan()}});
 
 /* ---------- News update TikTok ---------- */
@@ -1179,6 +1171,6 @@ function vNews(){
 (async()=>{try{await API.init();await API.pengaturan();ME=await API.me()}catch(e){console.error(e);if(!DEMO){render('<div class="w"><div class="card" style="text-align:center"><b>Tidak ada koneksi internet</b><p class="muted">Periksa data/WiFi lalu coba lagi.</p><button class="btn" onclick="location.reload()">Coba lagi</button></div></div>');return}}
  await pushCek();await home();bukaTujuan();if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{})})();
 </script>
-<script src="cetak.js?v=18"></script>
+<script src="cetak.js?v=19"></script>
 </body>
 </html>
