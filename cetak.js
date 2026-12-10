@@ -238,4 +238,11 @@ const xlsSemua=()=>{if(!isMaster())return;return kerja(async()=>{await muatXls()
 const tombolSemua=()=>`<button class="btn y" style="margin:0 0 12px" onclick="xlsSemua()">📊 Unduh database lengkap (Excel)</button>`;
 
 /* ----- Kunci pemulihan cadangan (master) ----- */
-async function lihatKunci(b){if(DEMO)return toast('Tidak tersedia di mode demo');const {data,error}=await sb.rpc('kunci_pemulihan');if(error)return toast(errMsg(error));$('#kpul').textContent=data;b.style.display='none';setTimeout(()=>{const e=$('#kpul');if(e)e.textContent='';b.style.display=''},60000)}
+function lihatKunci(){if(DEMO)return toast('Tidak tersedia di mode demo');$('#kform').innerHTML=`<label class="lbl">Masukkan PIN login Anda</label><input id="kpin" class="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"><div class="row"><button class="btn s" onclick="bukaKunci(this)">Buka kunci</button><button class="btn o s" onclick="tutupKunci()">Batal</button></div>`;$('#kpin').focus()}
+function tutupKunci(){const f=$('#kform');if(f)f.innerHTML='<button class="btn o s" onclick="lihatKunci()">Tampilkan kunci</button>'}
+async function bukaKunci(b){const pin=$('#kpin').value.trim();if(!/^\d{6}$/.test(pin))return toast('PIN harus 6 angka');b.disabled=true;
+ const {data,error}=await sb.rpc('kunci_pemulihan',{p_pin:pin});const i=$('#kpin');if(!i)return;i.value='';b.disabled=false;
+ if(error)return toast(errMsg(error));if(data.status==='terkunci'){tutupKunci();return toast('Terlalu banyak salah. Coba lagi 15 menit lagi.')}
+ if(data.status!=='ok')return toast(data.sisa>0?`PIN salah. Sisa ${data.sisa} percobaan`:'PIN salah. Dikunci 15 menit.');
+ $('#kform').innerHTML=`<p style="font-family:monospace;font-size:18px;font-weight:700;margin-top:10px;word-break:break-all">${esc(data.kode)}</p><p class="muted">Otomatis tersembunyi dalam 1 menit.</p><button class="btn o s" onclick="tutupKunci()">Sembunyikan</button>`;setTimeout(tutupKunci,60000)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)tutupKunci()});
