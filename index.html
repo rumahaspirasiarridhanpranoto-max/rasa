@@ -396,7 +396,7 @@ async function doUbah(){const n={nama:$('#nm').value.trim(),nik:$('#nik').value.
  if((d.nama||d.nik||d.no_kk||d.alamat||d.kelurahan)&&!UBAH_DOK)return toast('Unggah foto KTP/KK terbaru');
  if(d.nik){try{const c=await API.cekIdentitas(d.nik,'');if(c.nik)return toast('NIK ini sudah dipakai akun lain')}catch(e){}}
  try{await API.ajukanPerubahan(d,UBAH_DOK);toast('Terkirim, menunggu pemeriksaan tim');pop()}catch(e){toast(e.message)}}
-async function keluar(){await API.logout();ME=null;STACK=[];TAB='home';vMasuk()}
+async function keluar(){if(isTim()&&!DEMO)await pushMati(1);await API.logout();ME=null;STACK=[];TAB='home';vMasuk()}
 
 /* ---------- Admin ---------- */
 let FK='semua',FKEC='semua',FS='menunggu';
@@ -766,7 +766,7 @@ function vAkun(){const lv=NAMA_PERAN[ME.role]||'Warga Rumah Aspirasi';const w=ME
  ${isMaster()?`<button class="btn y" onclick="push(vPengaturan)">⚙️ Pengaturan aplikasi</button>`:''}
  ${isTim()?`<div class="card"><div class="tog"><div><b>Mode sopir</b><p class="muted">Jadi sopir ambulans bila tidak ada yang bisa ditugaskan</p></div><label class="sw"><input type="checkbox" ${ME.mode_sopir?'checked':''} onchange="gantiModeSopir(this.checked)"><i></i></label></div></div>`:''}
  ${w&&ME.jenis_warga!=='pendatang'?`<div class="card"><b>Ingin ikut membantu?</b><label class="chk"><input type="checkbox" id="mr" ${String(ME.minat_peran||'').includes('relawan')?'checked':''} onchange="simpanMinat()"><span>Saya bersedia menjadi <b>relawan</b></span></label><label class="chk"><input type="checkbox" id="ms" ${String(ME.minat_peran||'').includes('sopir')?'checked':''} onchange="simpanMinat()"><span>Saya bisa menjadi <b>sopir ambulans</b> dadakan</span></label></div>`:''}
- <div class="card"><b>Pengaturan akun</b>
+ ${kartuPush()}<div class="card"><b>Pengaturan akun</b>
  <div class="up li" onclick="push(()=>vGantiPin())"><div class="nm">Ganti PIN<small>Ubah PIN untuk masuk</small></div>${ic('chev')}</div>
  <div class="up li" onclick="push(vGantiHp)"><div class="nm">Ganti nomor WhatsApp<small>Nomor baru dipakai untuk masuk</small></div>${ic('chev')}</div>
  ${w?`<div class="up li" onclick="push(vPerbaruiData)"><div class="nm">Perbarui data diri<small>Nama, NIK, alamat, kelurahan · diperiksa tim</small></div>${ic('chev')}</div>`:''}
@@ -815,7 +815,7 @@ async function admin(){
  render(`${perawatanAktif()?'<div class="banner">Mode pemeliharaan aktif — warga melihat layar pemeliharaan</div>':''}<div class="adm"><small>RASA · ${isMaster()?'Master':'Admin pusat'}</small><h1>Dasbor</h1><small>Semua layanan · semua kecamatan · ${now}</small>
  <div class="chips"><span class="chip" onclick="SUB='tim';go('orang')">Kelola tim & sopir</span><span class="chip red" onclick="gantiModeSopir(true)">Mode sopir</span>${isMaster()?`<span class="chip wh" onclick="push(vPengaturan)">⚙️ Pengaturan</span>`:''}<span class="chip" onclick="push(vPanduanTim)">▶ Video tutorial</span><span class="chip" onclick="push(vNews)">📰 News update</span>
  ${ak.length?`<span class="chip yel" onclick="push(vAkses)">Permintaan akses data (${ak.length})</span>`:''}${amb.length?`<span class="chip yel" onclick="go('ambulans')">Ambulans menunggu (${amb.length})</span>`:''}${wv.length?`<span class="chip yel" onclick="SUB='menunggu';go('orang')">Verifikasi warga (${wv.length})</span>`:''}${ps.length?`<span class="chip yel" onclick="SUB='perubahan';go('orang')">Perubahan data (${ps.length})</span>`:''}${rs.length?`<span class="chip yel" onclick="SUB='reset';go('orang')">Lupa PIN (${rs.length})</span>`:''}</div></div>
- <div class="w"><button class="btn y" style="margin:0 0 12px" onclick="push(()=>vBantu())">🏠 Bantu warga datang langsung</button>${isMaster()?`<div class="row" style="margin:0 0 12px"><button class="btn o s" style="margin:0" onclick="push(vData)">👥 Data masyarakat</button><button class="btn o s" style="margin:0" onclick="push(vCetakLaporan)">🖨️ Cetak laporan</button></div>`:''}<div class="stats"><div class="stat"><b style="color:var(--r)">${c(lewat)}</b><span>Lewat batas</span></div><div class="stat"><b style="color:var(--b)">${c(l=>l.status==='diterima')}</b><span>Baru masuk</span></div><div class="stat"><b style="color:var(--o)">${c(l=>['diteruskan','diproses'].includes(l.status))}</b><span>Di dinas</span></div><div class="stat"><b style="color:var(--g)">${c(l=>l.status==='selesai')}</b><span>Selesai</span></div></div>
+ <div class="w"><button class="btn y" style="margin:0 0 12px" onclick="push(()=>vBantu())">🏠 Bantu warga datang langsung</button>${spandukPush()}${isMaster()?`<div class="row" style="margin:0 0 12px"><button class="btn o s" style="margin:0" onclick="push(vData)">👥 Data masyarakat</button><button class="btn o s" style="margin:0" onclick="push(vCetakLaporan)">🖨️ Cetak laporan</button></div>`:''}<div class="stats"><div class="stat"><b style="color:var(--r)">${c(lewat)}</b><span>Lewat batas</span></div><div class="stat"><b style="color:var(--b)">${c(l=>l.status==='diterima')}</b><span>Baru masuk</span></div><div class="stat"><b style="color:var(--o)">${c(l=>['diteruskan','diproses'].includes(l.status))}</b><span>Di dinas</span></div><div class="stat"><b style="color:var(--g)">${c(l=>l.status==='selesai')}</b><span>Selesai</span></div></div>
  <div class="card bars"><b>Laporan per layanan</b>${per.map(([k,n])=>`<div class="r" onclick="FK='${k}';go('laporan')"><span>${KAT[k].n}</span><div class="t"><i style="width:${n/mx*100}%;background:${KAT[k].c}"></i></div><b>${n}</b></div>`).join('')}</div>
  <h3 class="sec">Perlu perhatian</h3>${ls.filter(l=>AKTIF.includes(l.status)).slice(0,6).map(aItem).join('')||'<div class="card empty">Belum ada laporan aktif.</div>'}
  <button class="btn o" onclick="go('laporan')">Lihat semua laporan</button></div>`+navA())}
@@ -1129,7 +1129,37 @@ function selesaiBantu(l){const B=BANTU;
 ['click','keydown','touchstart'].forEach(e=>addEventListener(e,()=>{if(!LOCKED)LAST=Date.now()},{passive:true}));
 setInterval(()=>{if(isTim()&&!LOCKED&&Date.now()-LAST>5*60e3)kunci()},15e3);
 function kunci(){LOCKED=true;render(`<div class="hero"><img src="logo.png"><h2>Terkunci</h2><p>Tidak aktif 5 menit. Masukkan PIN.</p></div><div class="w"><div class="card"><input id="pin" class="pin" type="password" inputmode="numeric" maxlength="6"><button class="btn" onclick="buka()">Buka</button><button class="btn o" onclick="LOCKED=false;keluar()">Keluar</button></div></div>`)}
-async function buka(){try{await API.login(ME.hp,$('#pin').value.trim());LOCKED=false;LAST=Date.now();home()}catch(e){toast('PIN salah')}}
+async function buka(){try{await API.login(ME.hp,$('#pin').value.trim());LOCKED=false;LAST=Date.now();await home();bukaTujuan()}catch(e){toast('PIN salah')}}
+
+/* ---------- Notifikasi HP (Web Push, khusus admin & master) ---------- */
+const PUSH_ADA=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const TERPASANG=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let PUSH_ON=false,TUJUAN=location.hash;
+async function pushSub(){if(!PUSH_ADA())return null;const r=await navigator.serviceWorker.getRegistration();return r?r.pushManager.getSubscription():null}
+const b64=t=>Uint8Array.from(atob((t+'='.repeat((4-t.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+async function pushKirimSub(sub){const j=sub.toJSON();const {error}=await sb.rpc('push_simpan',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});if(error)throw Error(errMsg(error))}
+async function pushCek(){PUSH_ON=false;if(DEMO||!isTim()||!PUSH_ADA()||Notification.permission!=='granted')return;try{const sub=await pushSub();if(sub){await pushKirimSub(sub);PUSH_ON=true}}catch(e){}}
+async function pushNyala(){if(DEMO)return toast('Tidak tersedia di mode demo');
+ if(!PUSH_ADA())return vPushPandu();
+ try{const izin=await Notification.requestPermission();if(izin!=='granted')return vPushPandu(1);
+  toast('Mengaktifkan…');await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
+  const {kunci}=await(await fetch(CONFIG.url+'/functions/v1/kirim-push')).json();
+  const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(kunci)});
+  await pushKirimSub(sub);PUSH_ON=true;await pushTes();home()}catch(e){console.error(e);toast('Belum berhasil: '+errMsg(e))}}
+async function pushTes(){const {error}=await sb.rpc('push_tes');toast(error?errMsg(error):'Notifikasi uji dikirim, tunggu beberapa detik')}
+async function pushMati(diam){try{const sub=await pushSub();if(sub){await sb.rpc('push_hapus',{p_endpoint:sub.endpoint});await sub.unsubscribe()}}catch(e){}PUSH_ON=false;if(!diam){toast('Notifikasi dimatikan di perangkat ini');home()}}
+function vPushPandu(tolak){push(()=>render(bar('Aktifkan notifikasi','Sekali saja di tiap perangkat')+`<div class="w"><div class="card">${tolak?`<b>Izin notifikasi masih ditolak</b><p class="muted" style="margin-top:6px">${IOS?'Buka <b>Pengaturan</b> HP/iPad → <b>Notifikasi</b> → <b>RASA</b> → nyalakan <b>Izinkan Notifikasi</b>, lalu kembali ke sini.':'Ketuk ikon di kiri alamat situs → <b>Izin</b> → <b>Notifikasi</b> → <b>Izinkan</b>, lalu kembali ke sini.'}</p>`
+ :IOS&&!TERPASANG()?`<b>Pasang RASA di layar utama dulu</b><div class="step" style="margin-top:10px"><div class="n">1</div><div><b>Buka RASA di Safari</b></div></div><div class="step"><div class="n">2</div><div><b>Ketuk Bagikan</b><span>Kotak dengan panah ke atas</span></div></div><div class="step"><div class="n">3</div><div><b>Tambah ke Layar Utama</b></div></div><div class="step"><div class="n">4</div><div><b>Buka RASA dari ikon barunya</b><span>Masuk, lalu ketuk Aktifkan notifikasi</span></div></div>`
+ :'<b>Perangkat ini belum mendukung</b><p class="muted" style="margin-top:6px">Perbarui sistem HP/iPad (iPhone/iPad minimal iOS 16.4), atau buka lewat Chrome di Android.</p>'}</div><button class="btn o" onclick="pop()">Kembali</button></div>`))}
+const kartuPush=()=>!isTim()?'':`<div class="card"><b>🔔 Notifikasi HP</b><p class="muted" style="margin-top:4px">${PUSH_ON?'Aktif di perangkat ini. Setiap permohonan dan aktivitas baru akan muncul di layar.':'Dapat kabar langsung saat ada permohonan atau aktivitas baru, tanpa membuka aplikasi.'}</p>${PUSH_ON?'<div class="row"><button class="btn o s" onclick="pushTes()">Kirim uji</button><button class="btn o s" onclick="pushMati()">Matikan</button></div>':'<button class="btn s" onclick="pushNyala()">Aktifkan notifikasi</button>'}</div>`;
+const spandukPush=()=>PUSH_ON||DEMO?'':`<div class="card li" style="background:#fff7d6" onclick="pushNyala()"><div><h3>🔔 Aktifkan notifikasi</h3><p>Agar tidak perlu mengecek berkala</p></div>${ic('chev')}</div>`;
+async function bukaTujuan(){const h=(TUJUAN||'').replace(/^#/,'');if(!h||LOCKED||!isTim()||ME.wajib_ganti_pin)return;TUJUAN='';history.replaceState(null,'',location.pathname+location.search);
+ const m=h.match(/^(lap|amb)-(\d+)$/);STACK=[];BANTU=null;
+ if(m)return push(m[1]==='lap'?()=>vStatus(+m[2]):()=>vAmbAdmin(+m[2]));
+ if(h==='akses'&&isMaster())return push(vAkses);
+ if(['menunggu','minat','reset','perubahan'].includes(h)&&!ME.mode_sopir){SUB=h;go('orang')}}
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.tujuan){TUJUAN=e.data.tujuan;bukaTujuan()}});
 
 /* ---------- News update TikTok ---------- */
 const kartuNews=()=>`<div class="amb" style="background:#111;margin-top:12px" onclick="push(vNews)"><div class="ic" style="color:#111">${ic('tt',22)}</div><div style="flex:1"><b>News update</b><span>Postingan terbaru TikTok Rumah Aspirasi</span></div>${ic('chev')}</div>`;
@@ -1146,7 +1176,7 @@ function vNews(){
 
 /* ---------- Mulai ---------- */
 (async()=>{try{await API.init();await API.pengaturan();ME=await API.me()}catch(e){console.error(e);if(!DEMO){render('<div class="w"><div class="card" style="text-align:center"><b>Tidak ada koneksi internet</b><p class="muted">Periksa data/WiFi lalu coba lagi.</p><button class="btn" onclick="location.reload()">Coba lagi</button></div></div>');return}}
- home();if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})})();
+ await pushCek();await home();bukaTujuan();if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})})();
 </script>
 <script src="cetak.js"></script>
 </body>
