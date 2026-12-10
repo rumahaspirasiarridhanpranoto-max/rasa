@@ -236,3 +236,6 @@ const xlsSemua=()=>{if(!isMaster())return;return kerja(async()=>{await muatXls()
   ['Perlu diperiksa',pr,[34,22,26,26,16,18,16]]
  ],'Database_Lengkap_RASA_'+hariIni())})};
 const tombolSemua=()=>`<button class="btn y" style="margin:0 0 12px" onclick="xlsSemua()">📊 Unduh database lengkap (Excel)</button>`;
+
+/* ----- Kunci pemulihan cadangan (master) ----- */
+async function lihatKunci(b){if(DEMO)return toast('Tidak tersedia di mode demo');const {data,error}=await sb.rpc('kunci_pemulihan');if(error)return toast(errMsg(error));$('#kpul').textContent=data;b.style.display='none';setTimeout(()=>{const e=$('#kpul');if(e)e.textContent='';b.style.display=''},60000)}
