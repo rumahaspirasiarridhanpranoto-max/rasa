@@ -251,7 +251,7 @@ const API={
  async perubahanSaya(){if(DEMO)return LS.get('ubah',[]).filter(r=>r.profile_id===ME.id).reverse();
   const {data}=await sb.from('perubahan_data').select('*').eq('profile_id',ME.id).order('created_at',{ascending:false}).limit(3);return data||[]},
  async daftarPerubahan(){if(DEMO){const us=LS.get('users',[]);return LS.get('ubah',[]).filter(r=>r.status==='menunggu').map(r=>({...r,profile:us.find(u=>u.id===r.profile_id)}))}
-  const {data}=await sb.from('perubahan_data').select('*,profile:profiles(id,nama,hp,nik,no_kk,kecamatan,kelurahan,alamat)').eq('status','menunggu').order('created_at');return data||[]},
+  const {data}=await sb.from('perubahan_data').select('*,profile:profiles(id,nama,hp,nik,no_kk,kecamatan,kelurahan,alamat,status,alasan)').eq('status','menunggu').order('created_at');return data||[]},
  async putuskan(id,setuju,alasan){if(DEMO){const r=LS.get('ubah',[]);const x=r.find(y=>y.id===id);x.status=setuju?'disetujui':'ditolak';x.alasan=alasan;if(setuju){const us=LS.get('users',[]);Object.assign(us.find(u=>u.id===x.profile_id),x.data,x.dok_path?{ktp_path:x.dok_path}:{});LS.set('users',us)}LS.set('ubah',r);return}
   const {error}=await sb.rpc('putuskan_perubahan',{p_id:id,p_setuju:setuju,p_alasan:alasan||null});if(error)throw Error(/NIK_DIPAKAI/.test(error.message)?'NIK baru sudah dipakai akun lain':error.message)},
  async dokUrl(path){if(DEMO)return path;if(!path)return null;const {data}=await sb.storage.from('ktp').createSignedUrl(path,600);return data?.signedUrl},
@@ -297,7 +297,60 @@ function kkTag(n){if(!n)return '<span class="pill">No. KK belum diisi</span>';re
 function domTag(u){return nikBinjai(u.no_kk||'')?'<span class="pill aktif">✓ KK Kota Binjai</span>':u.no_kk?'<span class="pill menunggu">KK luar Binjai — cek surat domisili</span>':nikBinjai(u.nik||'')?'<span class="pill">NIK Binjai · KK belum diisi</span>':'<span class="pill menunggu">Cek domisili dari foto KTP/KK</span>'}
 function nikBadge(v,id,kk){v=v.replace(/\D/g,'');const e=$('#'+id);if(!e)return;e.innerHTML=v.length<16?`${v.length}/16 angka`:(kk?kkTag(v):nikTag(v))}
 function isiKel(){const k=$('#kec').value;$('#kel').innerHTML=k&&KEC[k]?KEC[k].map(x=>`<option>${x}</option>`).join(''):'<option value="">Pilih kecamatan dulu</option>'}
-async function ambilKtp(){const f=await pilihFoto();if(!f)return;KTP=f;$('#ktpv').innerHTML=`<img src="${f}" alt="KTP">`}
+async function ambilKtp(){const f=await pilihFoto();if(!f)return;KTP=f;$('#ktpv').innerHTML=`<img src="${f}" alt="KTP">`;bacaKtp(f)}
+/* ---------- Baca KTP otomatis (OCR di HP: gratis, foto tidak dikirim ke server mana pun) ---------- */
+let OCR=null,OCR_ID=0;
+function muatOcr(){return window.Tesseract?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=()=>no(Error('Pembaca KTP gagal dimuat, periksa internet'));document.head.appendChild(s)})}
+function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const hrf=s=>(s||'').toUpperCase().replace(/[^A-Z ]/g,' ').replace(/\s+/g,' ').trim();
+function cocokNama(v,daftar,batas=.3){v=hrf(v);if(!v)return null;let best=null,bs=1;for(const d of daftar){const D=d.toUpperCase();const s=lev(v,D)/Math.max(v.length,D.length);
+ /* nilai bisa berisi sisa kata lain: coba juga potongan sepanjang nama */
+ let s2=1;for(let i=0;i+D.length<=v.length;i++)s2=Math.min(s2,lev(v.slice(i,i+D.length),D)/D.length);
+ const t=Math.min(s,s2+.05);if(t<bs){bs=t;best=d}}return bs<=batas?best:null}
+function nilaiLabel(L,re){for(let i=0;i<L.length;i++){const m=L[i].match(re);if(m){let v=L[i].slice(m.index+m[0].length).replace(/^[\s:;.,=\-_|]+/,'');if(hrf(v).length<3&&L[i+1])v=L[i+1];return v}}return null}
+function bacaTeksKtp(t){const L=(t||'').toUpperCase().split(/\n+/).map(x=>x.trim()).filter(Boolean);const r={};
+ /* NIK: 16 angka, huruf yang mirip angka dibetulkan */
+ const angka=s=>s.replace(/[OQDU]/g,'0').replace(/[IL|!\]\[]/g,'1').replace(/Z/g,'2').replace(/[S$]/g,'5').replace(/G/g,'6').replace(/B/g,'8').replace(/T/g,'7').replace(/[^0-9]/g,'');
+ for(const l of L){const v=l.replace(/^.*?N\s*[I1L|]\s*K\b/,'');if(v===l&&!/^\W*\d/.test(l))continue;const d=angka(v);const m=d.match(/\d{16}/);if(m){r.nik=m[0];break}}
+ if(!r.nik)for(const l of L){const m=l.replace(/\s/g,'').match(/\d{16}/);if(m){r.nik=m[0];break}}
+ const nm=nilaiLabel(L,/\bN[A4]M[A4]\b/);if(nm){const n=hrf(nm);if(n.length>=3)r.nama=n}
+ r.binjai=L.some(l=>/B[I1L]NJ[A4][I1L]/.test(l.replace(/\s/g,''))&&/K[O0]T[A4]/.test(l));
+ const semuaKel=Object.values(KEC).flat();
+ const kel=nilaiLabel(L,/K[E3]L\s*[\/I1L|]?\s*D[E3]S[A4]/);if(kel)r.kelurahan=cocokNama(kel,semuaKel);
+ const kec=nilaiLabel(L,/K[E3]C[A4]M[A4]T[A4]N/);if(kec)r.kecamatan=cocokNama(kec,Object.keys(KEC),.25);
+ const kecKel=r.kelurahan?Object.keys(KEC).find(k=>KEC[k].includes(r.kelurahan)):null;
+ if(!r.kecamatan&&kecKel)r.kecamatan=kecKel;
+ if(r.kecamatan&&kecKel&&kecKel!==r.kecamatan)r.kelurahan=null; /* kelurahan terbaca keliru, jangan dipakai */
+ return r}
+
+/* Bandingkan isian formulir dengan hasil baca KTP */
+const OCR_F=()=>({nama:$('#nm')?'#nm':'#bn',nik:$('#nik')?'#nik':'#bk',kec:'#kec',kel:'#kel'});
+let OCR_ABAI=false,OCR_PD=false;
+/* Permintaan admin agar warga memperbarui data sesuai KTP: disimpan di kolom alasan dengan penanda */
+const TANDA_UBAH='PERBARUI_DATA|';
+const perluPerbaiki=u=>String((u||ME||{}).alasan||'').startsWith(TANDA_UBAH);
+const teksAlasan=a=>String(a||'').startsWith(TANDA_UBAH)?String(a).slice(TANDA_UBAH.length):a;
+function bedaKtp(){if(!OCR||OCR_ABAI)return[];const f=OCR_F(),v=k=>($(f[k])||{}).value||'',d=[];
+ if(OCR.nama&&v('nama')&&lev(hrf(v('nama')),OCR.nama)/Math.max(OCR.nama.length,1)>.2)d.push(['Nama',v('nama'),OCR.nama]);
+ if(OCR.nik&&v('nik')&&v('nik').replace(/\D/g,'')!==OCR.nik)d.push(['NIK',v('nik'),OCR.nik]);
+ if(!OCR_PD&&OCR.kecamatan&&$('#kec')&&v('kec')!==OCR.kecamatan)d.push(['Kecamatan',v('kec')||'(belum dipilih)',OCR.kecamatan]);
+ if(!OCR_PD&&OCR.kelurahan&&$('#kel')&&v('kec')===OCR.kecamatan&&v('kel')!==OCR.kelurahan)d.push(['Kelurahan',v('kel'),OCR.kelurahan]);return d}
+function isiDariKtp(semua){if(!OCR)return;const f=OCR_F(),set=(k,x)=>{const e=$(f[k]);if(e&&x&&(semua||!e.value))e.value=x};
+ set('nama',OCR.nama);set('nik',OCR.nik);if(!OCR_PD&&OCR.kecamatan&&$('#kec')&&(semua||!$('#kec').value)){$('#kec').value=OCR.kecamatan;isiKel()}
+ if(!OCR_PD&&OCR.kelurahan&&$('#kel')&&$('#kec').value===OCR.kecamatan)$('#kel').value=OCR.kelurahan;
+ if($('#nik')&&$('#nb'))nikBadge($('#nik').value,'nb');tampilOcr()}
+function tampilOcr(){const e=$('#ocr');if(!e||!OCR)return;const d=bedaKtp(),n=[OCR.nama,OCR.nik,OCR.kecamatan].filter(Boolean).length;
+ if(!n)return e.innerHTML=`<div class="note">KTP belum terbaca jelas. Isi data <b>sama persis seperti di KTP</b>, atau <a href="#" onclick="ambilKtp();return false">foto ulang</a> lebih dekat dan terang.</div>`;
+ e.innerHTML=(OCR_PD&&OCR.binjai?`<div class="note">KTP Anda tercatat <b>Kota Binjai</b>. Sebaiknya daftar sebagai <b>Warga Kota Binjai</b>, bukan pendatang.</div>`:'')+(d.length?`<div class="warn"><b>Data belum sesuai KTP.</b> Periksa kembali dan masukkan sesuai KTP:${d.map(([a,b,c])=>`<div style="margin-top:6px">• ${a}: tertulis <b>${esc(b)}</b>, di KTP <b>${esc(c)}</b></div>`).join('')}
+ <button class="btn s" style="margin-top:10px" onclick="isiDariKtp(1)">Samakan dengan KTP</button>
+ <p class="muted" style="margin-top:8px">KTP terbaca keliru? <a href="#" onclick="ambilKtp();return false">Foto ulang</a> atau <a href="#" onclick="OCR_ABAI=true;$('#ocr').innerHTML='<div class=note>Pencocokan otomatis dilewati. Tim akan memeriksa foto KTP Anda.</div>';return false">lewati, data saya sudah sesuai KTP</a>.</p></div>`
+ :`<div class="info">${ic('check',18)}<span>Data sudah sesuai KTP${OCR.kecamatan&&!OCR_PD?` (Kec. ${esc(OCR.kecamatan)}${OCR.kelurahan?', Kel. '+esc(OCR.kelurahan):''})`:''}.</span></div>`)}
+async function bacaKtp(src){const id=++OCR_ID;OCR=null;OCR_ABAI=false;const e=$('#ocr');if(!e)return;e.innerHTML='<div class="note">🔎 Membaca KTP, tunggu sebentar…</div>';
+ try{await muatOcr();const {data}=await Tesseract.recognize(src,'ind');if(id!==OCR_ID)return;OCR=bacaTeksKtp(data.text);isiDariKtp(false)}
+ catch(x){if(id===OCR_ID)e.innerHTML=`<div class="note">KTP tidak bisa dibaca otomatis. Isi data sama persis seperti di KTP.</div>`}}
+/* Pengecekan saat kirim: kembalikan true bila boleh lanjut */
+function lolosKtp(){const d=bedaKtp();if(!d.length)return true;tampilOcr();$('#ocr').scrollIntoView({behavior:'smooth',block:'center'});toast('Data belum sesuai KTP: '+d.map(x=>x[0]).join(', ')+'. Periksa dan perbaiki.');return false}
+
 function vDipakai(c){render(bar('Data sudah terdaftar','')+`<div class="w"><div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:42px">🪪</div><h2 style="font-size:17px;margin:10px 0 6px">Data identitas telah digunakan sebelumnya</h2>
  <p class="muted">${c.nik?'NIK ini':'Nomor WhatsApp ini'} sudah terdaftar di RASA. Satu identitas hanya untuk satu akun.</p></div>
  <div class="info">${ic('info',18)}<span>Jika itu akun Anda, gunakan <b>Lupa PIN</b>. Jika Anda merasa tidak pernah mendaftar, hubungi Tim Rumah Aspirasi di ${ALAMAT_RA}.</span></div>
@@ -319,10 +372,16 @@ function vAturan(){render(bar('Aturan & sanksi','Berlaku untuk semua pengguna')+
  </div></div>`)}
 
 /* ---------- Warga ---------- */
+let SUDAH_AJU=false;
+async function vPerluPerbaiki(){let rw=[];try{rw=await API.perubahanSaya()}catch(e){}
+ if(rw.some(r=>r.status==='menunggu')){SUDAH_AJU=true;return home()}
+ render(`<div class="hdr">${brand()}</div><div class="w"><div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:44px">📝</div><h2 style="font-size:18px;margin:10px 0 6px">Periksa data Anda kembali</h2>
+ <p class="muted">Tim Rumah Aspirasi meminta Anda memeriksa data diri dan memasukkannya <b>sesuai KTP</b>.</p>${teksAlasan(ME.alasan)?`<div class="warn" style="text-align:left;margin-top:12px">${esc(teksAlasan(ME.alasan))}</div>`:''}</div>
+ <button class="btn" onclick="push(vPerbaruiData)">Perbarui data sesuai KTP</button><button class="btn o" onclick="cekLagi()">Cek lagi</button><button class="btn o" onclick="keluar()">Keluar</button></div>`)}
 function vMenunggu(){const s=ME.status;
  const m={menunggu:['⏳','Pendaftaran sedang diperiksa','Tim Rumah Aspirasi sedang memeriksa data dan foto KTP Anda. Biasanya selesai dalam 1×24 jam. Kami kabari lewat WhatsApp.'],
-  ditolak:['❌','Pendaftaran belum disetujui',ME.alasan||'Data belum sesuai. Silakan hubungi Tim Rumah Aspirasi.'],
-  ditangguhkan:['⚠️','Akun ditangguhkan',ME.alasan||'Silakan hubungi Tim Rumah Aspirasi untuk klarifikasi.'],
+  ditolak:['❌','Pendaftaran belum disetujui',teksAlasan(ME.alasan)||'Data belum sesuai. Silakan hubungi Tim Rumah Aspirasi.'],
+  ditangguhkan:['⚠️','Akun ditangguhkan',teksAlasan(ME.alasan)||'Silakan hubungi Tim Rumah Aspirasi untuk klarifikasi.'],
   diblokir:['⛔','Akun diblokir',ME.alasan||'Akun dapat dibuka kembali dengan surat pernyataan.']}[s];
  render(`<div class="hdr">${brand()}</div><div class="w"><div class="card" style="text-align:center;padding:28px 16px"><div style="font-size:44px">${m[0]}</div><h2 style="font-size:18px;margin:10px 0 6px">${m[1]}</h2><p class="muted">${esc(m[2])}</p></div>
  <button class="btn" onclick="cekLagi()">Cek lagi</button><button class="btn o" onclick="keluar()">Keluar</button></div>`)}
@@ -375,7 +434,7 @@ async function doGantiPin(w){const a=$('#p1').value.trim();if(!/^\d{6}$/.test(a)
  const lama=w?'':$('#p0').value.trim();if(!w&&!/^\d{6}$/.test(lama))return toast('Masukkan PIN lama');
  try{await API.gantiPin(a,lama);ME.wajib_ganti_pin=false;toast('PIN baru tersimpan');if(w)go('home');else pop()}catch(e){toast(e.message)}}
 let UBAH_DOK=null;
-async function vPerbaruiData(){UBAH_DOK=null;const rw=await API.perubahanSaya();const pend=rw.find(r=>r.status==='menunggu'),last=rw[0];
+async function vPerbaruiData(){UBAH_DOK=null;OCR=null;OCR_ID++;OCR_PD=ME.jenis_warga==='pendatang';const rw=await API.perubahanSaya();const pend=rw.find(r=>r.status==='menunggu'),last=rw[0];
  render(bar('Perbarui data diri','Diperiksa Tim Rumah Aspirasi')+`<div class="w">
  ${pend?`<div class="note"><b>Permintaan perubahan sedang diperiksa tim.</b> Anda tetap bisa memakai aplikasi seperti biasa.</div>`:last&&last.status==='ditolak'?`<div class="warn">Perubahan terakhir ditolak: ${esc(last.alasan||'-')}</div>`:last&&last.status==='disetujui'?`<div class="info">${ic('check',18)}<span>Perubahan terakhir sudah disetujui.</span></div>`:''}
  <div class="card"><label class="lbl" style="margin-top:0">Nama sesuai KTP</label><input id="nm" value="${esc(ME.nama)}">
@@ -383,17 +442,17 @@ async function vPerbaruiData(){UBAH_DOK=null;const rw=await API.perubahanSaya();
  <label class="lbl">Nomor KK</label><input id="kk" inputmode="numeric" maxlength="16" value="${esc(ME.no_kk||'')}" oninput="nikBadge(this.value,'kb',1);${ME.jenis_warga==='pendatang'?'':'kkKec(this.value)'}"><p id="kb" class="muted" style="margin-top:6px">${ME.no_kk?kkTag(ME.no_kk):'Isi bila pindah KK atau belum diisi'}</p>
  <div class="row"><div><label class="lbl">Kecamatan</label><select id="kec" onchange="isiKel()">${Object.keys(KEC).map(k=>`<option ${k===ME.kecamatan?'selected':''}>${k}</option>`).join('')}</select></div><div><label class="lbl">Kelurahan</label><select id="kel"></select></div></div>
  <label class="lbl">Alamat</label><input id="al" value="${esc(ME.alamat||'')}"></div>
- <div class="card"><b>Foto KTP / KK terbaru</b><p class="muted">Wajib bila nama, NIK, No. KK, atau alamat berubah.</p><div class="drop" id="udv" style="margin-top:10px" onclick="ambilUbah()">${ic('cam')} Pilih foto</div></div>
+ <div class="card"><b>Foto KTP / KK terbaru</b><p class="muted">Wajib bila nama, NIK, No. KK, kecamatan, atau alamat berubah. Data dicocokkan otomatis dengan KTP.</p><div class="drop" id="udv" style="margin-top:10px" onclick="ambilUbah()">${ic('cam')} Pilih foto</div><div id="ocr"></div></div>
  <button class="btn" ${pend?'disabled':''} onclick="doUbah()">Kirim perubahan</button></div>`);
  isiKel();const k=$('#kel');if(ME.kelurahan)k.value=ME.kelurahan}
-async function ambilUbah(){const f=await pilihFoto();if(!f)return;UBAH_DOK=f;$('#udv').innerHTML=`<img src="${f}">`}
+async function ambilUbah(){const f=await pilihFoto();if(!f)return;UBAH_DOK=f;$('#udv').innerHTML=`<img src="${f}">`;bacaKtp(f)}
 async function doUbah(){const n={nama:$('#nm').value.trim(),nik:$('#nik').value.replace(/\D/g,''),no_kk:$('#kk').value.replace(/\D/g,''),kecamatan:$('#kec').value,kelurahan:$('#kel').value,alamat:$('#al').value.trim()};
- const d={};for(const k in n)if((n[k]||'')!==(ME[k]||''))d[k]=n[k];if(!Object.keys(d).length)return toast('Belum ada data yang diubah');
+ if(!lolosKtp())return;const d={};for(const k in n)if((n[k]||'')!==(ME[k]||''))d[k]=n[k];if(!Object.keys(d).length)return toast(perluPerbaiki()?'Data belum diubah. Periksa kembali dan sesuaikan dengan KTP':'Belum ada data yang diubah');
  if(d.nik!==undefined&&!/^\d{16}$/.test(d.nik))return toast('NIK harus 16 angka');if(d.no_kk!==undefined&&!/^\d{16}$/.test(d.no_kk))return toast('Nomor KK harus 16 angka');if(!n.nama||!n.alamat)return toast('Nama dan alamat wajib diisi');
  if(ME.jenis_warga!=='pendatang'&&kecKK(n.no_kk)&&kecKK(n.no_kk)!==n.kecamatan&&!confirm2(`Kode No. KK menunjukkan Kec. ${kecKK(n.no_kk)}, tetapi Anda memilih Kec. ${n.kecamatan}.\n\nPastikan kecamatan SAMA dengan alamat di KTP Anda. Lanjutkan?`))return;
  if((d.nama||d.nik||d.no_kk||d.alamat||d.kelurahan||d.kecamatan)&&!UBAH_DOK)return toast('Unggah foto KTP/KK terbaru');
  if(d.nik){try{const c=await API.cekIdentitas(d.nik,'');if(c.nik)return toast('NIK ini sudah dipakai akun lain')}catch(e){}}
- try{await API.ajukanPerubahan(d,UBAH_DOK);toast('Terkirim, menunggu pemeriksaan tim');pop()}catch(e){toast(e.message)}}
+ try{await API.ajukanPerubahan(d,UBAH_DOK);toast('Terkirim, menunggu pemeriksaan tim');if(perluPerbaiki()){SUDAH_AJU=true;STACK=[];return home()}pop()}catch(e){toast(e.message)}}
 async function keluar(){if(isTim()&&!DEMO)await pushMati(1);await API.logout();ME=null;STACK=[];TAB='home';vMasuk()}
 
 /* ---------- Admin ---------- */
@@ -419,13 +478,14 @@ async function aReset(pid){const r=(await API.daftarReset()).find(x=>x.profile.i
 let RCUR=null;
 async function doReset(){const pid=RCUR.id,hp=RCUR.hp,nama=RCUR.nama;try{const pin=await API.pinSementara(pid);const msg=encodeURIComponent(`Halo ${nama}, ini Tim Rumah Aspirasi. PIN sementara RASA Anda: ${pin}. Masuk dengan nomor ${hp} lalu buat PIN baru. Jangan bagikan PIN ini kepada siapa pun.`);
  $('#bp').remove();$('#pinbox').innerHTML=`<div class="card" style="text-align:center;margin-top:12px"><p class="muted">PIN sementara</p><p style="font-size:30px;font-weight:800;letter-spacing:6px">${pin}</p></div><a class="btn g" target="_blank" href="https://wa.me/62${hp.replace(/^0/,'')}?text=${msg}">${ic('wa',18)} Kirim PIN lewat WhatsApp</a>`}catch(e){toast(e.message)}}
-async function aUbah(id){const r=(await API.daftarPerubahan()).find(x=>x.id===id);if(!r)return pop();const u=r.profile;const url=await API.dokUrl(r.dok_path);
+async function aUbah(id){const r=(await API.daftarPerubahan()).find(x=>x.id===id);if(!r)return pop();const u=r.profile;UBAH_CUR=u;const url=await API.dokUrl(r.dok_path);
  const L={nama:'Nama',nik:'NIK',no_kk:'No. KK',kecamatan:'Kecamatan',kelurahan:'Kelurahan',alamat:'Alamat'};
  render(bar('Perubahan data',esc(u.nama))+`<div class="w"><div class="card"><b>Data yang diubah</b>${Object.keys(r.data).map(k=>`<div class="up"><div class="nm">${L[k]||k}<small>Lama: ${esc(u[k]||'-')}</small><small class="ok">Baru: ${esc(r.data[k])}${k==='no_kk'?' '+(nikBinjai(r.data[k])?'(KK Kota Binjai)':'(KK luar Binjai)'):''}</small></div></div>`).join('')}</div>
  <div class="card"><b>Foto KTP/KK terbaru</b>${url?`<a href="${url}" target="_blank"><img src="${url}" style="width:100%;border-radius:10px;margin-top:8px"></a>`:'<p class="muted">Tidak ada foto</p>'}</div>
  <label class="lbl">Alasan (wajib jika menolak)</label><input id="as">
  <button class="btn g" onclick="doUbahPutus(${r.id},true)">Setujui perubahan</button><button class="btn r" onclick="doUbahPutus(${r.id},false)">Tolak</button></div>`)}
-async function doUbahPutus(id,ok){const a=$('#as').value.trim();if(!ok&&!a)return toast('Tulis alasannya');try{await API.putuskan(id,ok,a);toast('Tersimpan');pop()}catch(e){toast(e.message)}}
+async function doUbahPutus(id,ok){const a=$('#as').value.trim();if(!ok&&!a)return toast('Tulis alasannya');try{await API.putuskan(id,ok,a);const u=(UBAH_CUR||{});if(ok&&perluPerbaiki(u))try{await API.setWarga(u.id,'aktif','')}catch(e){toast('Data disetujui, tetapi status akun belum aktif: '+errMsg(e))}toast('Tersimpan');pop()}catch(e){toast(e.message)}}
+let UBAH_CUR=null;
 /* =====================================================================
    TAHAP 2 — pengaturan master, pendatang, suara, peran tim, privasi,
    ambulans + armada + sopir dadakan, pengajuan akses ke master
@@ -631,9 +691,12 @@ async function doMasuk(){const hp=$('#hp').value.replace(/\D/g,''),pin=$('#pin')
 
 /* ---------- Daftar (warga Binjai & pendatang) ---------- */
 let DOM=null;
-function vDaftar(jenis){KTP=null;DOM=null;const pd=jenis==='pendatang';
+function vDaftar(jenis){KTP=null;DOM=null;OCR=null;OCR_ID++;OCR_PD=jenis==='pendatang';const pd=jenis==='pendatang';
  render(`<div class="hdr">${brand()}<h1>${pd?'Daftar sebagai pendatang':'Daftar jadi Warga Rumah Aspirasi'}</h1><p>${pd?'Untuk yang tinggal di Kota Binjai tetapi KTP/KK belum terdaftar di Binjai. Wajib menyertakan identitas. Layanan yang tersedia terbatas.':'Layanan aplikasi ini khusus warga yang beralamat di Kota Binjai. Daftar sekali, berlaku untuk semua layanan.'}</p></div>
  <div class="w">${pd?`<div class="card"><b>Yang bisa dilakukan pendatang</b>${KEL_FITUR.filter(([k])=>F(k)!=='mati'&&bolehK({jenis_warga:'pendatang'},k)).map(([k,n],x)=>`<div class="step"><div class="n">${x+1}</div><div><b>${k==='dukcapil'?'Pindah ke Binjai':n}</b><span>${k==='dukcapil'?'Bantuan pengurusan surat pindah datang.':k==='pelayanan'?'Pelayanan publik di Binjai yang menyangkut diri Anda.':'Untuk tempat tinggal Anda di Binjai.'}</span></div></div>`).join('')}</div>`:''}
+ <div class="card"><b>Foto KTP</b>${pd?' <span class="pill ditolak">Wajib</span>':''}<div class="drop" id="ktpv" style="margin-top:10px" onclick="ambilKtp()">${ic('cam')} Foto KTP Anda</div>
+ <p class="muted" style="margin-top:8px">Foto dulu KTP Anda: nama, NIK, kecamatan, dan kelurahan akan terisi otomatis. Dibaca di HP Anda dan hanya dipakai untuk verifikasi.</p><div id="ocr"></div>
+ ${pd?`<b style="display:block;margin-top:14px">Bukti tinggal di Binjai (opsional)</b><div class="drop" id="domv" style="margin-top:10px" onclick="ambilDom()">${ic('cam')} Surat domisili / keterangan RT</div>`:''}</div>
  <div class="card"><label class="lbl" style="margin-top:0">Nama sesuai KTP</label><input id="nm" autocomplete="name">
  <label class="lbl">NIK (16 angka, lihat di KTP)</label><input id="nik" inputmode="numeric" maxlength="16" oninput="nikBadge(this.value,'nb')"><p id="nb" class="muted" style="margin-top:6px"></p>
  ${pd?`<label class="lbl">Nomor KK (boleh dikosongkan)</label><input id="kk" inputmode="numeric" maxlength="16">`:`<label class="lbl">Nomor KK (16 angka, di bagian atas Kartu Keluarga)</label><input id="kk" inputmode="numeric" maxlength="16" oninput="nikBadge(this.value,'kb',1);kkKec(this.value)"><p id="kb" class="muted" style="margin-top:6px">Pendatang yang sudah pindah resmi ke Binjai punya No. KK berawalan 1275.</p>`}
@@ -641,9 +704,6 @@ function vDaftar(jenis){KTP=null;DOM=null;const pd=jenis==='pendatang';
  <div class="row"><div><label class="lbl">Kecamatan${pd?' tempat tinggal':' sesuai KTP/KK'}</label><select id="kec" onchange="isiKel()">${opsiKec('')}</select></div>
  <div><label class="lbl">Kelurahan</label><select id="kel"></select></div></div>
  <label class="lbl">Alamat ${pd?'tempat tinggal di Binjai (kos/kontrak/numpang)':'(jalan, gang, nomor rumah)'}</label><input id="al"></div>
- <div class="card"><b>Foto KTP</b>${pd?' <span class="pill ditolak">Wajib</span>':''}<div class="drop" id="ktpv" style="margin-top:10px" onclick="ambilKtp()">${ic('cam')} Foto KTP Anda</div>
- <p class="muted" style="margin-top:8px">Bisa dari kamera atau galeri. Dipakai hanya untuk verifikasi oleh Tim Rumah Aspirasi.</p>
- ${pd?`<b style="display:block;margin-top:14px">Bukti tinggal di Binjai (opsional)</b><div class="drop" id="domv" style="margin-top:10px" onclick="ambilDom()">${ic('cam')} Surat domisili / keterangan RT</div>`:''}</div>
  <div class="card"><b>Buat PIN</b><p class="muted">6 angka, dipakai setiap masuk. Jangan beri tahu siapa pun.</p>
  <div class="row"><div><label class="lbl">PIN</label><input id="pin" class="pin" type="password" inputmode="numeric" maxlength="6"></div><div><label class="lbl">Ulangi PIN</label><input id="pin2" class="pin" type="password" inputmode="numeric" maxlength="6"></div></div></div>
  ${pd?'':`<div class="card"><b>Ingin ikut membantu?</b> <span class="muted">(opsional)</span><label class="chk"><input type="checkbox" id="mr"><span>Saya bersedia menjadi <b>relawan</b> Rumah Aspirasi</span></label><label class="chk"><input type="checkbox" id="ms"><span>Saya bisa menjadi <b>sopir ambulans</b> bila dibutuhkan</span></label><p class="muted" style="margin-top:8px">Tim akan menghubungi Anda. Anda tetap terdaftar sebagai warga sampai disetujui.</p></div>`}
@@ -657,7 +717,7 @@ async function doDaftar(jenis){const pd=jenis==='pendatang';
  if(!p.nama)return toast('Isi nama sesuai KTP');if(!/^\d{16}$/.test(p.nik))return toast('NIK harus 16 angka');
  if(!pd&&!/^\d{16}$/.test(p.no_kk||''))return toast('Nomor KK harus 16 angka');if(pd&&p.no_kk&&!/^\d{16}$/.test(p.no_kk))return toast('Nomor KK harus 16 angka atau dikosongkan');
  if(!/^08\d{8,12}$/.test(p.hp))return toast('Nomor WhatsApp harus diawali 08');
- if(!p.kecamatan||!p.kelurahan)return toast('Pilih kecamatan dan kelurahan');if(!pd&&kecKK(p.no_kk)&&kecKK(p.no_kk)!==p.kecamatan&&!confirm2(`Kode No. KK menunjukkan Kec. ${kecKK(p.no_kk)}, tetapi Anda memilih Kec. ${p.kecamatan}.\n\nPastikan kecamatan SAMA dengan alamat di KTP Anda. Lanjutkan dengan Kec. ${p.kecamatan}?`))return;
+ if(!lolosKtp())return;if(!p.kecamatan||!p.kelurahan)return toast('Pilih kecamatan dan kelurahan');if(!pd&&kecKK(p.no_kk)&&kecKK(p.no_kk)!==p.kecamatan&&!confirm2(`Kode No. KK menunjukkan Kec. ${kecKK(p.no_kk)}, tetapi Anda memilih Kec. ${p.kecamatan}.\n\nPastikan kecamatan SAMA dengan alamat di KTP Anda. Lanjutkan dengan Kec. ${p.kecamatan}?`))return;
  if(!p.alamat)return toast('Isi alamat');if(!KTP)return toast('Foto KTP wajib');
  if(!/^\d{6}$/.test(pin))return toast('PIN harus 6 angka');if(pin!==$('#pin2').value.trim())return toast('PIN tidak sama');
  if(!$('#ok1').checked||!$('#ok2').checked)return toast('Centang kedua pernyataan');
@@ -676,6 +736,7 @@ async function home(){
  if(isTim())return admin();
  if(ME.role==='sopir'&&ME.status==='aktif')return sopir();
  if(ME.role==='relawan'&&ME.status==='aktif')return relawan();
+ if(ME.role==='warga'&&perluPerbaiki()&&['aktif','ditolak'].includes(ME.status)&&!SUDAH_AJU)return vPerluPerbaiki();
  if(ME.status!=='aktif')return vMenunggu();
  if(!LS.get('panduan_'+ME.id))return vPanduan();
  if(TAB==='laporan')return vLaporanSaya();
@@ -884,8 +945,8 @@ async function aOrang(){
  const ws=(await API.warga(st)).filter(u=>SUB!=='menunggu'||u.terbuka!==false);
  render(head(SUB==='menunggu'?'Verifikasi warga':'Warga terdaftar',SUB==='menunggu'?'Periksa KTP sebelum menyetujui':'Data pribadi disamarkan (titik-titik) kecuali untuk master')+
  `${SUB==='warga'?`<div class="chips" style="margin-bottom:10px">${[['aktif','Aktif'],['ditolak','Ditolak'],['ditangguhkan','Ditangguhkan'],['diblokir','Diblokir']].map(([k,n])=>`<span class="chip ${st===k?'on':''}" onclick="STACK._ws='${k}';aOrang()">${n}</span>`).join('')}</div>`:''}
- ${ws.map(u=>`<div class="card li" onclick="push(()=>aWargaDetail('${u.id}'))"><div><h3 class="${u.terbuka?'':'mask'}">${esc(u.nama)}</h3><p><span class="${u.terbuka?'':'mask'}">${esc(u.hp)}</span> · ${esc(u.kelurahan)}, ${esc(u.kecamatan)}</p><p style="margin-top:4px">${u.jenis_warga==='pendatang'?'<span class="pill menunggu">Pendatang</span>':u.terbuka?domTag(u):''} ${wilTag(u)}</p></div><span class="pill ${u.status}">${u.status}</span></div>`).join('')||'<div class="card empty">Tidak ada data.</div>'}</div>`+navA())}
-async function aWargaDetail(id){const u=await API.wargaSatu(id);if(!u)return pop();const k=await API.ktpUrl(u),dm=await API.domUrl(u);const b=u.terbuka;
+ ${ws.map(u=>`<div class="card li" onclick="push(()=>aWargaDetail('${u.id}'))"><div><h3 class="${u.terbuka?'':'mask'}">${esc(u.nama)}</h3><p><span class="${u.terbuka?'':'mask'}">${esc(u.hp)}</span> · ${esc(u.kelurahan)}, ${esc(u.kecamatan)}</p><p style="margin-top:4px">${u.jenis_warga==='pendatang'?'<span class="pill menunggu">Pendatang</span>':u.terbuka?domTag(u):''} ${wilTag(u)}${perluPerbaiki(u)?' <span class="pill menunggu">📝 Diminta perbarui data</span>':''}</p></div><span class="pill ${u.status}">${u.status}</span></div>`).join('')||'<div class="card empty">Tidak ada data.</div>'}</div>`+navA())}
+async function aWargaDetail(id){const u=await API.wargaSatu(id);if(!u)return pop();DATA_U.u=u;const k=await API.ktpUrl(u),dm=await API.domUrl(u);const b=u.terbuka;
  render(bar('Data warga',b?esc(u.nama):'Data disamarkan')+`<div class="w"><div class="card"><h3 class="${b?'':'mask'}">${esc(u.nama)}</h3><p class="${b?'':'mask'}">${esc(u.hp)}</p><p class="muted">${b?esc(u.alamat)+', ':''}${esc(u.kelurahan)}, ${esc(u.kecamatan)}</p>
  <p style="margin-top:6px">NIK <b class="${b?'':'mask'}">${esc(u.nik||'-')}</b> ${b?nikTag(u.nik):''}</p><p style="margin-top:6px">No. KK <b class="${b?'':'mask'}">${esc(u.no_kk||'-')}</b> ${b&&u.no_kk?kkTag(u.no_kk):''}</p>
  <p style="margin-top:6px">${u.jenis_warga==='pendatang'?'<span class="pill menunggu">Pendatang</span>':b?domTag(u):''} <span class="pill ${u.status}">${u.status}</span></p>
@@ -894,11 +955,29 @@ async function aWargaDetail(id){const u=await API.wargaSatu(id);if(!u)return pop
  :`<div class="info" style="margin-top:10px">${ic('lock',18)}<span>Data pribadi warga yang sudah aktif disamarkan untuk admin. Hanya master yang dapat melihatnya.</span></div>`}</div>
  ${u.status==='menunggu'?`<div class="note"><b>Cara cek:</b> 1) Cocokkan nama & NIK dengan foto KTP. ${u.jenis_warga==='pendatang'?'2) Pendatang: pastikan identitas jelas dan alamat tinggal di Binjai masuk akal.':'2) Domisili dilihat dari <b>No. KK</b>: berawalan <b>1275</b> = Kota Binjai. 3) Kecamatan harus sama dengan <b>alamat di KTP</b>. Jangan pakai kode NIK (NIK tetap walau pindah); kode No. KK hanya petunjuk (angka ke-5–6: 01 Utara, 02 Kota, 03 Barat, 04 Timur, 05 Selatan). 4) Bila KK masih luar Binjai, arahkan daftar sebagai pendatang atau minta surat domisili.'}</div>`:''}
  ${b&&!tutup(u.hp)?`<a class="btn g s" target="_blank" href="${waLink(u.hp)}">${ic('wa',16)} Hubungi lewat WhatsApp</a>`:''}
+ ${u.role==='warga'&&!['diblokir'].includes(u.status)?`<div class="card"><b>Data tidak sesuai KTP?</b>${perluPerbaiki(u)?`<p style="margin-top:6px"><span class="pill menunggu">Sudah diminta memperbarui data</span></p>`:''}
+ ${b&&k?`<button class="btn o s" style="margin-top:8px" onclick="cekKtpAdmin('${k}')">🔎 Cocokkan otomatis dengan foto KTP</button><div id="ocra"></div>`:''}
+ <label class="lbl">Yang perlu diperbaiki (opsional)</label><input id="pu" maxlength="200" placeholder="Contoh: Kecamatan sesuai KTP adalah Binjai Selatan">
+ <button class="btn y" onclick="mintaPerbarui('${u.id}','${u.status}','${esc(u.hp)}','${esc(u.nama)}')">📝 Minta warga perbarui data sesuai KTP</button></div>`:''}
  <label class="lbl">Alasan (wajib jika menolak/menangguhkan)</label><input id="as">
  <button class="btn g" onclick="setW('${u.id}','aktif')">${u.status==='menunggu'?'Setujui':'Aktifkan'}</button>
  <div class="row"><button class="btn r" onclick="setW('${u.id}','ditolak')">Tolak</button><button class="btn o" onclick="setW('${u.id}','ditangguhkan')">Tangguhkan</button></div>
  ${isMaster()?`<button class="btn r" style="background:#7a1d16" onclick="setW('${u.id}','diblokir')">Blokir (khusus master)</button>`:''}
  ${u.status==='aktif'&&u.jenis_warga!=='pendatang'?`<h3 class="sec">Jadikan anggota tim</h3><div class="row"><button class="btn o s" onclick="doPeran('${u.id}','relawan')">Relawan</button><button class="btn o s" onclick="doPeran('${u.id}','sopir')">Sopir</button>${isMaster()?`<button class="btn o s" onclick="doPeran('${u.id}','admin')">Admin</button>`:''}</div>`:''}</div>`)}
+const DATA_U={};
+async function cekKtpAdmin(url){const e=$('#ocra');e.innerHTML='<div class="note">🔎 Membaca foto KTP…</div>';const u=DATA_U.u||{};
+ try{await muatOcr();const {data}=await Tesseract.recognize(url,'ind');const o=bacaTeksKtp(data.text),d=[];
+  if(o.nama&&lev(hrf(u.nama),o.nama)/Math.max(o.nama.length,1)>.2)d.push(['Nama',u.nama,o.nama]);if(o.nik&&o.nik!==u.nik)d.push(['NIK',u.nik,o.nik]);
+  if(u.jenis_warga!=='pendatang'){if(o.kecamatan&&o.kecamatan!==u.kecamatan)d.push(['Kecamatan',u.kecamatan,o.kecamatan]);else if(o.kelurahan&&o.kelurahan!==u.kelurahan)d.push(['Kelurahan',u.kelurahan,o.kelurahan])}
+  if(![o.nama,o.nik,o.kecamatan].some(Boolean))return e.innerHTML='<div class="note">Foto KTP kurang jelas untuk dibaca otomatis. Periksa manual.</div>';
+  e.innerHTML=d.length?`<div class="warn"><b>Tidak sesuai KTP:</b>${d.map(([a,b,c])=>`<div>• ${a}: data <b>${esc(b||'-')}</b>, KTP <b>${esc(c)}</b></div>`).join('')}</div>`:`<div class="info">${ic('check',18)}<span>Data sesuai foto KTP${o.kecamatan?' (Kec. '+esc(o.kecamatan)+')':''}.</span></div>`;
+  if(d.length&&$('#pu')&&!$('#pu').value)$('#pu').value=d.map(([a,,c])=>`${a} sesuai KTP: ${c}`).join('; ')}
+ catch(x){e.innerHTML='<div class="note">Gagal membaca KTP otomatis. Periksa manual.</div>'}}
+async function mintaPerbarui(id,st,hp,nama){const c=$('#pu').value.trim(),pesan='Periksa data Anda kembali dan masukkan sesuai KTP.'+(c?' '+c+'.':'');
+ if(!confirm2('Minta warga ini memperbarui data sesuai KTP?'))return;
+ try{await API.setWarga(id,st==='aktif'?'aktif':'ditolak',TANDA_UBAH+pesan);toast('Permintaan terkirim. Warga akan diminta memperbarui data saat membuka RASA.');
+  if(hp&&!tutup(hp))window.open(waLink(hp,`Halo ${nama}, ini Tim Rumah Aspirasi. ${pesan} Buka aplikasi RASA, lalu pilih "Perbarui data sesuai KTP". Terima kasih.`),'_blank');pop()}
+ catch(e){toast(errMsg(e))}}
 async function setW(id,s){const a=$('#as').value.trim();if(s!=='aktif'&&!a)return toast('Tulis alasannya');try{await API.setWarga(id,s,a);toast('Tersimpan');pop()}catch(e){toast(errMsg(e))}}
 async function doPeran(id,p){if(!confirm2(`Jadikan ${PERAN_PENDEK[p]}?`))return;try{await API.ubahPeran(id,p);toast('Peran diubah menjadi '+PERAN_PENDEK[p]);STACK=[];SUB='tim';go('orang')}catch(e){toast(errMsg(e))}}
 const confirm2=m=>{try{return window.confirm(m)}catch(e){return true}};
@@ -1083,7 +1162,7 @@ API.detail=async function(id){const d=await _detailT2.call(API,id);const l=d.l;
  if(l.dibantu_oleh&&isStaf()){const pm=await API._pel([l.dibantu_oleh]);l.pembantu=pm[l.dibantu_oleh]}
  return d};
 
-function vBantu(mode){mode=mode||'akun';BANTU=null;KTP=null;
+function vBantu(mode){mode=mode||'akun';BANTU=null;KTP=null;OCR=null;OCR_ID++;OCR_PD=false;
  render(bar('Bantu warga','Datang langsung, di lapangan, atau tanpa ponsel pintar')+`<div class="w">
  <div class="info">${ic('info',18)}<span>Isi bersama warga yang datang ke Rumah Aspirasi. Laporan tercatat atas nama warga dan diproses seperti laporan lain.</span></div>
  <div class="chips" style="margin-bottom:12px">${[['akun','Sudah punya akun RASA'],['langsung','Belum punya akun / tidak punya HP']].map(([k,n])=>`<span class="chip ${mode===k?'on':''}" onclick="vBantu('${k}')">${n}</span>`).join('')}</div>
@@ -1095,7 +1174,7 @@ function vBantu(mode){mode=mode||'akun';BANTU=null;KTP=null;
  <label class="lbl">Status kependudukan</label><div class="chips" id="bj">${[['binjai','Warga Kota Binjai'],['pendatang','Pendatang']].map(([k,n],i)=>`<span class="chip ${i?'':'on'}" data-k="${k}" onclick="pilih(this)">${n}</span>`).join('')}</div>
  <div class="row"><div><label class="lbl">Kecamatan sesuai KTP</label><select id="kec" onchange="isiKel()">${opsiKec('')}</select></div><div><label class="lbl">Kelurahan</label><select id="kel"></select></div></div>
  <label class="lbl">Alamat (jalan, gang, nomor rumah)</label><input id="bal"></div>
- <div class="card"><b>Foto KTP warga</b> <span class="muted">(disarankan)</span><div class="drop" id="ktpv" style="margin-top:10px" onclick="ambilKtp()">${ic('cam')} Foto KTP</div><p class="muted" style="margin-top:8px">Hanya terlihat oleh Anda dan master.</p></div>
+ <div class="card"><b>Foto KTP warga</b> <span class="muted">(disarankan)</span><div class="drop" id="ktpv" style="margin-top:10px" onclick="ambilKtp()">${ic('cam')} Foto KTP</div><p class="muted" style="margin-top:8px">Nama, NIK, kecamatan & kelurahan terisi otomatis dari KTP. Hanya terlihat oleh Anda dan master.</p><div id="ocr"></div></div>
  <label class="chk"><input type="checkbox" id="bok"><span>Warga hadir langsung dan setuju datanya dipakai untuk mengurus laporan ini.</span></label>
  <button class="btn" onclick="lanjutBantu()">Lanjut pilih layanan</button>`}</div>`);if(mode==='langsung')isiKel()}
 async function cariBantu(){try{const u=await API.cariHp($('#bh').value);const e=$('#bhc');
@@ -1106,7 +1185,7 @@ async function cariBantu(){try{const u=await API.cariHp($('#bh').value);const e=
  e.innerHTML=`<div class="card"><h3 class="${tutup(u.nama)?'mask':''}">${esc(u.nama)}</h3><p class="muted">${esc(u.kelurahan||'')}, ${esc(u.kecamatan||'')}${u.jenis_warga==='pendatang'?' · pendatang':''}</p><p class="muted" style="margin-top:6px">Pastikan dengan warga bahwa ini nomornya.</p><button class="btn" onclick="push(vBantuLayanan)">Lanjut atas nama akun ini</button></div>`}catch(x){toast(errMsg(x))}}
 function lanjutBantu(){const nama=$('#bn').value.trim(),nik=$('#bk').value.replace(/\D/g,''),hp=$('#bp').value.replace(/\D/g,''),alamat=$('#bal').value.trim();
  if(!nama)return toast('Isi nama warga');if(nik&&nik.length!==16)return toast('NIK harus 16 angka atau dikosongkan');if(hp&&!/^08\d{8,12}$/.test(hp))return toast('Nomor HP harus diawali 08');
- if(!$('#kec').value||!$('#kel').value)return toast('Pilih kecamatan dan kelurahan sesuai KTP');if(!alamat)return toast('Isi alamat warga');if(!$('#bok').checked)return toast('Centang persetujuan warga');
+ if(!lolosKtp())return;if(!$('#kec').value||!$('#kel').value)return toast('Pilih kecamatan dan kelurahan sesuai KTP');if(!alamat)return toast('Isi alamat warga');if(!$('#bok').checked)return toast('Centang persetujuan warga');
  BANTU={mode:'langsung',nama,nik:nik||null,hp:hp||null,alamat,kecamatan:$('#kec').value,kelurahan:$('#kel').value,jenis_warga:$('#bj .on').dataset.k,ktp:KTP};push(vBantuLayanan)}
 function vBantuLayanan(){if(!BANTU)return pop();const pd=BANTU.jenis_warga==='pendatang',sh=k=>F(k)!=='mati';
  const lap=[['lampu','bulb','#f5b800','Lampu jalan'],['lingkungan','road','#13897b','Jalan & lingkungan'],['bansos','heart','#24a06b','Bansos & BPJS'],['pelayanan','flag','#c0302b','Pelayanan publik']].filter(x=>sh(x[0])&&bolehK(BANTU,x[0]));
