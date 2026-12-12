@@ -11,6 +11,7 @@ create table if not exists public.agenda(
   catatan text,
   status text not null default 'terjadwal' check (status in ('terjadwal','selesai','batal')),
   hasil text,
+  tanpa_selesai boolean not null default false,  -- selesai belum pasti: janji temu ditutup s/d akhir hari
   foto text[] not null default '{}',
   diwakilkan boolean not null default false,
   proposal_id bigint references public.proposal(id) on delete set null,
@@ -57,7 +58,7 @@ create policy jt_insert on public.janji_temu for insert with check (
 grant select, insert on public.janji_temu to authenticated;
 
 insert into public.pengaturan(kunci, nilai) values ('janji',
-  '{"sesi":[["09:00","12:00"],["13:00","16:00"],["19:30","21:30"]],"durasi":30,"hari":[1,2,3,4,5],"min_jam":3,"maks_hari":30}')
+  '{"sesi":[["09:00","12:00"],["13:00","16:00"],["19:30","21:30"]],"durasi":60,"hari":[1,2,3,4,5],"min_jam":3,"maks_hari":30}')
 on conflict (kunci) do nothing;
 update public.pengaturan set nilai = nilai || '{"janji":"aktif"}'::jsonb where kunci = 'fitur' and not (nilai ? 'janji');
 
