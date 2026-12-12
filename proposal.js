@@ -123,7 +123,7 @@ async function aProposal(){let ps=[],ang=0;try{[ps,ang]=await Promise.all([APIP.
  if(FPJ!=='semua')ls=ls.filter(p=>p.jenis===FPJ);
  if(FPR!=='putus')ls.sort((a,b)=>(a.tgl_acara||'9999')<(b.tgl_acara||'9999')?-1:(a.tgl_acara||'9999')>(b.tgl_acara||'9999')?1:new Date(a.created_at)-new Date(b.created_at));
  const pk=terpakai(ps),sisa=ang-pk,bln=new Date().toLocaleDateString('id-ID',{month:'long',year:'numeric'});
- render(`<div class="adm"><h1>Proposal & undangan</h1><small>${buka.length} menunggu · ${ps.filter(p=>p.status==='ditahan').length} ditahan</small></div><div class="w">
+ render(`<div class="adm"><h1>Proposal & undangan</h1><small>${buka.length} menunggu · ${ps.filter(p=>p.status==='ditahan').length} ditahan</small></div><div class="w">${typeof subKantor==='function'?subKantor('proposal',0,buka.filter(p=>p.prioritas!=='ditahan').length):''}
  <div class="card"><div class="li" style="cursor:default"><div><p class="k">Dana CSR · ${bln}</p>${ang?`<h3 style="color:${sisa<=0?'var(--r)':'var(--g)'}">Sisa ${rp(Math.max(sisa,0))}</h3><p>Terpakai ${rp(pk)} dari ${rp(ang)}</p>`:`<h3>Belum ada batas</h3><p>Terpakai ${rp(pk)} bulan ini</p>`}</div>${isMaster()?`<button class="btn o s" style="width:auto;margin:0;padding:8px 12px" onclick="push(vCsr)">Atur</button>`:''}</div>
  ${ang?`<div class="bars" style="margin-top:8px"><div class="r" style="cursor:default"><div class="t" style="flex:1"><i style="width:${Math.min(100,pk/ang*100)}%;background:${sisa<=0?'var(--r)':'var(--g)'}"></i></div></div></div>${sisa<=0?'<p class="muted" style="margin-top:6px">Dana bulan ini habis. Proposal dana yang masih masuk bisa ditolak dengan alasan dana CSR habis.</p>':''}`:''}</div>
  <div class="row" style="margin:0 0 12px"><button class="btn y s" style="margin:0" onclick="push(()=>vProposalBaru('dana'))">+ Input proposal</button>${isMaster()?`<button class="btn o s" style="margin:0" onclick="push(vCetakProposal)">🖨️ Cetak rekap</button>`:''}</div>
@@ -142,6 +142,8 @@ async function vProposalAdmin(id){let p,ps=[];try{[p,ps]=await Promise.all([APIP
  if(p.kecamatan!=='Binjai Kota')flag.push('Lokasi di luar Kecamatan Binjai Kota');if(PJ[p.jenis].h&&h!=null&&h<PJ[p.jenis].h)flag.push(h<0?'Tanggal acara sudah lewat':`Diajukan mepet (H-${h})`);
  if(dibantu.length)flag.push(`Sudah dibantu ${dibantu.length}× tahun ini`);if(p.manfaat==='pribadi'&&p.jenis!=='papan_bunga'&&p.jenis!=='undangan')flag.push('Untuk kepentingan pribadi');
  const ang=await APIP.csr().catch(()=>0),sisa=ang?ang-terpakai(ps):null,dana=['dana','pembangunan'].includes(p.jenis);
+ const msr=p.serah&&typeof urlSerah==='function'?await urlSerah(p.serah).catch(()=>({})):{};
+ if(p.jenis==='undangan'&&p.tgl_acara&&P_BUKA.concat('ditahan').includes(p.status)&&typeof APIA!=='undefined'){const m0=keISO(p.tgl_acara,p.waktu_acara||'09:00'),m1=new Date(+new Date(m0)+72e5).toISOString();const bt=bentrok(m0,m1,await APIA.rentang(keISO(p.tgl_acara),keISO(tambahHari(p.tgl_acara,1))).catch(()=>[]));if(bt.length)flag.push('Bentrok agenda: '+bt.map(x=>jamW(x.mulai)+' '+x.judul).join(', '))}
  const pg=p.pengaju||{},nmP=p.langsung?esc(p.kontak_nama||''):tutup(pg.nama)?'<span class="mask">••••••</span>':esc(pg.nama||p.kontak_nama||'');
  render(bar(p.kode+' · '+esc(p.lembaga),PJ[p.jenis].n)+`<div class="w">
  ${flag.length?`<div class="warn"><b>Perlu diperhatikan:</b> ${flag.join(' · ')}</div>`:''}
@@ -165,7 +167,8 @@ async function vProposalAdmin(id){let p,ps=[];try{[p,ps]=await Promise.all([APIP
   <button class="btn o s" onclick="push(()=>vPutusP('kurang'))">Berkas kurang</button>
   ${p.status==='ditahan'?`<button class="btn o s" onclick="push(()=>vPutusP('diterima'))">Buka dari antrean</button>`:`<button class="btn o s" onclick="push(()=>vPutusP('ditahan'))">Tahan</button>`}</div>
   ${mas?`<b class="sec" style="display:block;margin:12px 0 6px">Keputusan (master)</b><button class="btn g" onclick="push(()=>vPutusP('disetujui'))">${k.disetujui}</button>${k.sebagian?`<button class="btn y" onclick="push(()=>vPutusP('sebagian'))">${k.sebagian}</button>`:''}<button class="btn r" onclick="push(()=>vPutusP('ditolak'))">${k.ditolak}</button>`:'<p class="muted" style="margin-top:8px">Keputusan akhir oleh master. Tandai "Sudah ditinjau" agar master diberi tahu.</p>'}`:''}
- ${mas&&['disetujui','sebagian'].includes(p.status)?`<button class="btn g" onclick="push(()=>vPutusP('selesai'))">${k.selesai}</button>`:''}
+ ${['disetujui','sebagian'].includes(p.status)?`<button class="btn g" onclick="push(vSerah)">${p.jenis==='undangan'?'✓ Catat kehadiran & foto':p.jenis==='papan_bunga'?'✓ Papan sudah dikirim (foto)':'✓ Catat serah terima (foto & tanda tangan)'}</button>`:''}
+ ${p.serah&&typeof kartuSerah==='function'?kartuSerah(p,msr):''}
  ${PUTUS.includes(p.status)&&p.kontak_hp?`<a class="btn o" target="_blank" href="${waKabar(p)}">${ic('wa',18)} Kabari pengaju lewat WhatsApp</a>`:''}</div>`)}
 function waKabar(p){const k=PKEP(p.jenis),nm=p.kontak_nama||p.lembaga;let t=`Assalamualaikum ${nm}. Terima kasih atas ${p.jenis==='undangan'?'undangan':p.jenis==='papan_bunga'?'kabarnya':'proposal'} "${p.judul}" (${p.kode}) kepada Rumah Aspirasi Arridhan Pranoto. `;
  if(p.status==='ditolak')t+=`Mohon maaf, untuk kali ini ${p.jenis==='undangan'?'Bapak belum dapat hadir':'pengajuan belum dapat kami bantu'}${p.alasan?' karena '+p.alasan.charAt(0).toLowerCase()+p.alasan.slice(1):''}. Semoga acaranya berjalan lancar.`;

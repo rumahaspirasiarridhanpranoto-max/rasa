@@ -1,0 +1,268 @@
+/* =====================================================================
+   AGENDA BAPAK · JANJI TEMU · BUKTI SERAH TERIMA PROPOSAL
+   Agenda: khusus admin & master (rapat DPRD, kunker, kegiatan, undangan, janji temu).
+   Janji temu: warga memilih jam kosong (isi agenda tidak terlihat), admin menyetujui,
+   waktu bisa diubah sewaktu-waktu bila ada jadwal mendadak.
+   ===================================================================== */
+P.cal='<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>';
+const TZ='Asia/Jakarta';
+const AJ={rapat_dprd:{n:'Rapat DPRD',c:'#344cb8'},kunker:{n:'Kunjungan kerja',c:'#13897b'},kegiatan:{n:'Kegiatan',c:'#24a06b'},undangan:{n:'Undangan',c:'#b7791f'},janji:{n:'Janji temu',c:'#7c3aed'},pribadi:{n:'Pribadi',c:'#64748b'},lain:{n:'Lainnya',c:'#475569'}};
+const AGST={terjadwal:'Terjadwal',selesai:'Selesai',batal:'Batal'},ACLS={terjadwal:'',selesai:'selesai',batal:'ditolak'};
+const JST={menunggu:'Menunggu persetujuan',disetujui:'Disetujui',diubah:'Waktu diubah',ditolak:'Belum dapat diterima',batal:'Dibatalkan',selesai:'Selesai',tidak_hadir:'Tidak hadir'};
+const JCLS={menunggu:'ditinjau',disetujui:'selesai',diubah:'diproses',ditolak:'ditolak',batal:'ditolak',selesai:'selesai',tidak_hadir:'ditolak'};
+const JKEP=['Menyampaikan aspirasi / keluhan','Konsultasi','Permohonan bantuan','Silaturahmi','Undangan / kerja sama','Lainnya'];
+const J_AKTIF=['menunggu','disetujui','diubah'];
+const jamW=t=>new Date(t).toLocaleTimeString('id-ID',{timeZone:TZ,hour:'2-digit',minute:'2-digit'}).replace('.',':');
+const tglW=(t,o={weekday:'long',day:'numeric',month:'long',year:'numeric'})=>new Date(t).toLocaleDateString('id-ID',{timeZone:TZ,...o});
+const kunciTgl=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:TZ});            // YYYY-MM-DD (WIB)
+const keISO=(d,j)=>new Date(`${d}T${j||'00:00'}:00+07:00`).toISOString();
+const tambahHari=(d,n)=>{const x=new Date(d+'T12:00:00+07:00');x.setUTCDate(x.getUTCDate()+n);return kunciTgl(x)};
+const hariIniW=()=>kunciTgl(new Date());
+const bentrok=(a,b,ls,kecuali)=>ls.filter(x=>x.id!==kecuali&&x.status==='terjadwal'&&new Date(x.mulai)<new Date(b)&&new Date(x.selesai)>new Date(a));
+const errA=e=>{const m=String(e&&e.message||e);return /JANJI_AKTIF/.test(m)?'Anda masih punya janji temu yang aktif. Batalkan dulu bila ingin mengajukan waktu lain.':/SLOT_TERISI/.test(m)?'Jam itu baru saja terisi. Pilih jam lain.':/NAMA_TAMU_WAJIB/.test(m)?'Isi nama tamu':/FOTO_WAJIB/.test(m)?'Lampirkan minimal 1 foto':/WAKTU_WAJIB/.test(m)?'Pilih waktu baru':/ALASAN_WAJIB/.test(m)?'Tulis alasannya':typeof errP==='function'?errP(e):errMsg(e)};
+const waNo=h=>'62'+String(h||'').replace(/\D/g,'').replace(/^0/,'').replace(/^62/,'');
+
+/* ---------- Data ---------- */
+const APIA={
+ async rentang(a,b){if(DEMO)return LS.get('agenda',[]).filter(x=>x.mulai>=a&&x.mulai<b).sort((x,y)=>x.mulai<y.mulai?-1:1);
+  const {data,error}=await sb.from('agenda').select('*').gte('mulai',a).lt('mulai',b).order('mulai');if(error)throw Error(errMsg(error));return data||[]},
+ async satu(id){if(DEMO)return LS.get('agenda',[]).find(x=>x.id==id);const {data,error}=await sb.from('agenda').select('*').eq('id',id).single();if(error)throw Error(errMsg(error));
+  if(data.foto?.length){const {data:s}=await sb.storage.from('foto').createSignedUrls(data.foto,3600);data.fotoUrl=(s||[]).map(x=>x.signedUrl).filter(Boolean)}return data},
+ async simpan(r,id){if(DEMO){const ls=LS.get('agenda',[]);if(id)Object.assign(ls.find(x=>x.id==id),r);else ls.push({...r,id:Date.now(),status:'terjadwal',foto:[]});LS.set('agenda',ls);return}
+  const q=id?sb.from('agenda').update({...r,updated_at:new Date().toISOString()}).eq('id',id):sb.from('agenda').insert(r);const {error}=await q;if(error)throw Error(errMsg(error))},
+ async foto(img){const p=`${ME.id}/agenda/${Date.now()}_${Math.random().toString(36).slice(2,6)}.jpg`;if(DEMO)return img;const {error}=await sb.storage.from('foto').upload(p,dataURLtoBlob(img),{contentType:'image/jpeg'});if(error)throw Error('Gagal mengunggah foto: '+error.message);return p}
+};
+const APIJ={
+ async saya(){if(DEMO)return LS.get('janji',[]).filter(j=>j.pemohon_id===ME.id).reverse();const {data,error}=await sb.from('janji_temu').select('*').eq('pemohon_id',ME.id).order('created_at',{ascending:false});if(error)throw Error(errMsg(error));return data||[]},
+ async semua(){if(DEMO){const us=LS.get('users',[]);return LS.get('janji',[]).map(j=>({...j,pemohon:us.find(u=>u.id===j.pemohon_id)})).reverse()}
+  const {data,error}=await sb.from('janji_temu').select('*,pemohon:profiles!janji_temu_pemohon_id_fkey(nama,hp,kecamatan,kelurahan)').order('mulai',{ascending:true});if(error)throw Error(errMsg(error));return data||[]},
+ async slot(tgl,kecuali){if(DEMO){const hari=new Date(tgl+'T12:00:00+07:00').getUTCDay();if(!isTim()&&(hari===0||hari===6))return [];const out=[];[['09:00','12:00'],['13:00','16:00'],['19:30','21:30']].forEach(([a,b])=>{let t=new Date(keISO(tgl,a));const e=new Date(keISO(tgl,b));while(t.getTime()+18e5<=e.getTime()){if(t-Date.now()>3*36e5&&!LS.get('janji',[]).some(j=>J_AKTIF.includes(j.status)&&j.id!==kecuali&&j.mulai===t.toISOString())&&!bentrok(t,new Date(+t+18e5),LS.get('agenda',[])).length)out.push(t.toISOString());t=new Date(+t+18e5)}});return out}
+  const {data,error}=await sb.rpc('slot_kosong',{p_tgl:tgl,p_kecuali_janji:kecuali||null});if(error)throw Error(errMsg(error));return (data||[]).map(x=>x.mulai||x)},
+ async kirim(r){if(DEMO){const ls=LS.get('janji',[]);if(!isTim()&&ls.some(j=>j.pemohon_id===ME.id&&J_AKTIF.includes(j.status)))throw Error('JANJI_AKTIF');const t=nowISO(),j={...r,id:ls.length+1,kode:'JT-'+String(ls.length+1).padStart(4,'0'),pemohon_id:ME.id,selesai:new Date(+new Date(r.mulai)+18e5).toISOString(),status:'menunggu',riwayat:[{status:'menunggu',catatan:isTim()?'Diinput tim Rumah Aspirasi':'Permintaan janji temu dikirim',t}],created_at:t};ls.push(j);LS.set('janji',ls);return j}
+  const {data,error}=await sb.from('janji_temu').insert({...r,pemohon_id:ME.id,selesai:r.mulai}).select().single();if(error)throw Error(errA(error));return data},
+ async ubah(id,status,mulai,alasan){if(DEMO){const ls=LS.get('janji',[]),j=ls.find(x=>x.id==id);if(status==='diubah'){j.mulai=mulai;j.selesai=new Date(+new Date(mulai)+18e5).toISOString()}j.status=status;if(alasan)j.alasan=alasan;j.riwayat.push({status,catatan:alasan,mulai:j.mulai,t:nowISO()});
+   const ag=LS.get('agenda',[]);let g=ag.find(x=>x.janji_id==id);if(['disetujui','diubah'].includes(status)){if(!g){g={id:Date.now(),jenis:'janji',judul:'Janji temu: '+(j.tamu_nama||ME.nama)+' — '+j.keperluan,lokasi:'Rumah Aspirasi',janji_id:id,foto:[]};ag.push(g)}Object.assign(g,{mulai:j.mulai,selesai:j.selesai,status:'terjadwal'})}else if(g)g.status=status==='selesai'?'selesai':'batal';LS.set('agenda',ag);LS.set('janji',ls);return 'ok'}
+  const {data,error}=await sb.rpc('janji_ubah',{p_id:id,p_status:status,p_mulai:mulai||null,p_alasan:alasan||null});if(error)throw Error(errA(error));return data},
+ async batalSaya(id){if(DEMO){const ls=LS.get('janji',[]);ls.find(x=>x.id==id).status='batal';LS.set('janji',ls);return}const {error}=await sb.rpc('janji_batal_saya',{p_id:id,p_alasan:null});if(error)throw Error(errA(error))}
+};
+
+/* ---------- Sub-menu kantor (admin & master) ---------- */
+function subKantor(a,nj,np){return `<div class="chips" style="margin:0 0 12px">${[['agenda','📅 Agenda',0],['janji','🤝 Janji temu',nj],['proposal','📄 Proposal',np]].map(([k,n,c])=>`<span class="chip ${a===k?'on':''}" onclick="go('${k}')">${n}${c?` <b style="background:var(--y);color:var(--t);border-radius:99px;padding:0 7px;margin-left:4px">${c}</b>`:''}</span>`).join('')}</div>`}
+async function hitungKantor(){const [js,ps]=await Promise.all([APIJ.semua().catch(()=>[]),APIP.semua().catch(()=>[])]);return [js.filter(j=>j.status==='menunggu').length,ps.filter(p=>['diterima','ditinjau'].includes(p.status)&&p.prioritas!=='ditahan').length,js]}
+
+/* ---------- AGENDA ---------- */
+let AGT=null;   // tanggal awal tampilan (YYYY-MM-DD)
+async function aAgenda(){AGT=AGT||hariIniW();const awal=AGT,akhir=tambahHari(awal,7);
+ let ls=[],nj=0,np=0;try{[ls,[nj,np]]=await Promise.all([APIA.rentang(keISO(awal),keISO(akhir)),hitungKantor()])}catch(e){toast(e.message)}
+ const hari=[...Array(7)].map((_,i)=>tambahHari(awal,i));
+ render(`<div class="adm"><h1>Agenda Bapak</h1><small>${tglW(keISO(awal,'12:00'),{day:'numeric',month:'short'})} – ${tglW(keISO(tambahHari(awal,6),'12:00'),{day:'numeric',month:'short',year:'numeric'})}</small></div><div class="w">
+ ${subKantor('agenda',nj,np)}
+ <div class="row" style="margin:0 0 12px"><button class="btn s" style="margin:0" onclick="push(()=>vAgendaForm())">+ Input agenda</button><button class="btn o s" style="margin:0" onclick="push(vRekapAgenda)">🖨️ Rekap kegiatan</button></div>
+ <div class="row" style="margin:0 0 10px;align-items:center"><button class="btn o s" style="margin:0;width:auto;padding:8px 14px" onclick="AGT=tambahHari(AGT,-7);aAgenda()">‹ Minggu lalu</button><button class="btn o s" style="margin:0;width:auto;padding:8px 14px" onclick="AGT=hariIniW();aAgenda()">Hari ini</button><button class="btn o s" style="margin:0;width:auto;padding:8px 14px" onclick="AGT=tambahHari(AGT,7);aAgenda()">Berikutnya ›</button></div>
+ ${hari.map(d=>{const it=ls.filter(x=>kunciTgl(x.mulai)===d&&x.status!=='batal'),bt=ls.filter(x=>kunciTgl(x.mulai)===d&&x.status==='batal').length,hi=d===hariIniW();
+  return `<h3 class="sec" style="${hi?'color:var(--b)':''}">${hi?'Hari ini · ':''}${tglW(keISO(d,'12:00'),{weekday:'long',day:'numeric',month:'long'})}</h3>${it.map(aItemAgenda).join('')||`<div class="card empty" style="padding:12px">Kosong${bt?` · ${bt} batal`:''}</div>`}`}).join('')}
+ </div>`+navA())}
+function aItemAgenda(x){const j=AJ[x.jenis]||AJ.lain,bt=x._bentrok;
+ return `<div class="card li" style="border-left:4px solid ${j.c}" onclick="push(()=>vAgenda(${x.id}))"><div><p class="k">${jamW(x.mulai)}–${jamW(x.selesai)} · ${j.n}${x.diwakilkan?' · diwakilkan':''}</p><h3>${esc(x.judul)}</h3>${x.lokasi?`<p>📍 ${esc(x.lokasi)}</p>`:''}</div>${x.status!=='terjadwal'?`<span class="pill ${ACLS[x.status]}">${AGST[x.status]}</span>`:''}</div>`}
+
+let AGF={};
+async function vAgendaForm(id){let x={jenis:'rapat_dprd',tgl:AGT||hariIniW(),jm:'09:00',js:'11:00'};
+ if(id){const a=await APIA.satu(id);x={...a,tgl:kunciTgl(a.mulai),jm:jamW(a.mulai),js:jamW(a.selesai)}}
+ AGF={...x,_id:id};
+ render(bar(id?'Ubah agenda':'Input agenda',id?esc(x.judul):'Rapat, kunker, kegiatan, dll.')+`<div class="w">
+ <div class="card"><b>Jenis</b><div class="chips" style="margin-top:10px">${Object.entries(AJ).filter(([k])=>k!=='janji'&&(k!=='undangan'||x.jenis==='undangan')).map(([k,v])=>`<span class="chip ${x.jenis===k?'on':''}" onclick="pilih(this);AGF.jenis='${k}'">${v.n}</span>`).join('')}</div>
+ <label class="lbl">Judul / nama kegiatan</label><input id="ag_judul" value="${esc(x.judul||'')}" placeholder="Contoh: Rapat Paripurna APBD 2027">
+ <label class="lbl">Tempat</label><input id="ag_lokasi" value="${esc(x.lokasi||'')}" placeholder="Contoh: Gedung DPRD Kota Binjai">
+ <label class="lbl">Tanggal</label><input id="ag_tgl" type="date" value="${x.tgl}">
+ <div class="row"><div style="flex:1"><label class="lbl">Mulai</label><input id="ag_jm" type="time" value="${x.jm}"></div><div style="flex:1"><label class="lbl">Selesai</label><input id="ag_js" type="time" value="${x.js}"></div></div>
+ <label class="lbl">Catatan (opsional)</label><textarea id="ag_catatan" placeholder="Pakaian, siapa yang mendampingi, berkas yang dibawa">${esc(x.catatan||'')}</textarea></div>
+ <div id="ag_cek"></div><button class="btn" onclick="simpanAgenda()">Simpan agenda</button></div>`)}
+async function simpanAgenda(paksa){const g=AGF,d=$('#ag_tgl').value,jm=$('#ag_jm').value,js=$('#ag_js').value,judul=$('#ag_judul').value.trim();
+ if(!judul)return toast('Isi judul kegiatan');if(!d||!jm||!js)return toast('Isi tanggal dan jam');const a=keISO(d,jm),b=keISO(d,js);if(new Date(b)<=new Date(a))return toast('Jam selesai harus setelah jam mulai');
+ if(!paksa){let ls=[],jt=[];try{[ls,jt]=await Promise.all([APIA.rentang(keISO(d),keISO(tambahHari(d,1))),APIJ.semua()])}catch(e){}
+  const bt=bentrok(a,b,ls,g._id).filter(x=>x.jenis!=='janji');
+  const jb=jt.filter(j=>J_AKTIF.includes(j.status)&&new Date(j.mulai)<new Date(b)&&new Date(j.selesai)>new Date(a)&&!(g.janji_id&&j.id==g.janji_id));
+  if(bt.length||jb.length){$('#ag_cek').innerHTML=`<div class="warn"><b>Jadwal bertabrakan:</b>${bt.map(x=>`<br>• ${jamW(x.mulai)}–${jamW(x.selesai)} ${esc(x.judul)}`).join('')}${jb.map(j=>`<br>• ${jamW(j.mulai)} janji temu ${j.kode} (${esc(j.tamu_nama||j.pemohon?.nama||'warga')})`).join('')}
+   ${jb.length?'<br><br>Setelah disimpan, ubah waktu janji temu tersebut agar warga diberi tahu.':''}</div><button class="btn y" onclick="simpanAgenda(true)">Tetap simpan</button>`;$('#ag_cek').scrollIntoView({behavior:'smooth'});return}}
+ try{await APIA.simpan({jenis:g.jenis,judul,lokasi:$('#ag_lokasi').value.trim()||null,mulai:a,selesai:b,catatan:$('#ag_catatan').value.trim()||null},g._id);toast('Agenda tersimpan');AGT=AGT&&d>=AGT&&d<tambahHari(AGT,7)?AGT:d;
+  const jb=paksa?(await APIJ.semua().catch(()=>[])).filter(j=>J_AKTIF.includes(j.status)&&new Date(j.mulai)<new Date(b)&&new Date(j.selesai)>new Date(a)):[];
+  if(jb.length){STACK.pop();return push(()=>vJanjiAdmin(jb[0].id))}pop()}catch(e){toast(errA(e))}}
+
+let AGC=null;
+async function vAgenda(id){let x;try{x=await APIA.satu(id)}catch(e){return toast(e.message)}AGC=x;const j=AJ[x.jenis]||AJ.lain,buka=x.status==='terjadwal';
+ render(bar(j.n,tglW(x.mulai,{weekday:'long',day:'numeric',month:'long'}))+`<div class="w"><div class="card" style="border-left:4px solid ${j.c}">
+ <div class="li" style="cursor:default"><div><p class="k">${jamW(x.mulai)}–${jamW(x.selesai)} WIB${x.diwakilkan?' · diwakilkan':''}</p><h3>${esc(x.judul)}</h3></div><span class="pill ${ACLS[x.status]}">${AGST[x.status]}</span></div>
+ ${x.lokasi?`<p style="margin-top:6px">📍 ${esc(x.lokasi)}</p>`:''}${x.catatan?`<p class="muted" style="margin-top:6px">${esc(x.catatan)}</p>`:''}
+ ${x.hasil?`<div class="note" style="margin:10px 0 0"><b>Hasil / catatan:</b> ${esc(x.hasil)}</div>`:''}
+ ${x.fotoUrl?.length?`<div class="g2" style="margin-top:10px">${x.fotoUrl.map(u=>`<a href="${u}" target="_blank"><img src="${u}" style="width:100%;border-radius:10px;aspect-ratio:4/3;object-fit:cover"></a>`).join('')}</div>`:''}</div>
+ ${x.lokasi&&buka?`<a class="btn o" target="_blank" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.lokasi)}">${ic('pin',18)} Buka di Google Maps</a>`:''}
+ ${buka?`<button class="btn o" onclick="keKalender()">${ic('cal',18)} Simpan ke kalender HP</button>`:''}
+ ${x.proposal_id?`<button class="btn o" onclick="push(()=>vProposalAdmin(${x.proposal_id}))">📄 Buka proposal undangannya</button>`:''}
+ ${x.janji_id?`<button class="btn o" onclick="push(()=>vJanjiAdmin(${x.janji_id}))">🤝 Buka janji temunya</button>`:''}
+ ${buka&&!x.janji_id?`<button class="btn g" onclick="push(vAgendaSelesai)">✓ Tandai selesai & catat hasil</button><button class="btn o" onclick="push(()=>vAgendaForm(${x.id}))">Ubah waktu / detail</button><button class="btn r" onclick="batalAgenda()">Batalkan agenda</button>`:''}
+ ${x.status==='selesai'&&!x.janji_id&&!x.proposal_id?`<button class="btn o" onclick="push(vAgendaSelesai)">Perbarui catatan hasil</button>`:''}</div>`)}
+async function batalAgenda(){if(!confirm('Batalkan agenda ini?'))return;try{await APIA.simpan({status:'batal'},AGC.id);toast('Agenda dibatalkan');pop()}catch(e){toast(e.message)}}
+function keKalender(){const x=AGC,f=t=>new Date(t).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+ const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//RASA//Rumah Aspirasi//ID','BEGIN:VEVENT',`UID:rasa-agenda-${x.id}@rumahaspirasi`,`DTSTAMP:${f(Date.now())}`,`DTSTART:${f(x.mulai)}`,`DTEND:${f(x.selesai)}`,`SUMMARY:${String(x.judul).replace(/[,;\n]/g,' ')}`,`LOCATION:${String(x.lokasi||'').replace(/[,;\n]/g,' ')}`,`DESCRIPTION:${String(x.catatan||'').replace(/[,;\n]/g,' ')}`,'BEGIN:VALARM','TRIGGER:-PT1H','ACTION:DISPLAY','DESCRIPTION:Pengingat','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+ const b=new Blob([ics],{type:'text/calendar'}),f2=new File([b],'agenda.ics',{type:'text/calendar'});
+ if(navigator.canShare&&navigator.canShare({files:[f2]}))return navigator.share({files:[f2],title:x.judul}).catch(()=>{});
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='agenda.ics';a.click()}
+let AGFOTO=[];
+function vAgendaSelesai(){const x=AGC;AGFOTO=[];
+ render(bar('Catat hasil kegiatan',esc(x.judul))+`<div class="w"><div class="card"><label class="lbl" style="margin-top:0">Hasil / catatan</label><textarea id="ah" placeholder="Apa yang dibahas, keputusan, tindak lanjut">${esc(x.hasil||'')}</textarea></div>
+ <div class="card"><b>Foto kegiatan</b> <span class="muted">(opsional)</span><div id="af"></div><button class="btn o s" onclick="tambahFotoAg()">${ic('cam',16)} Tambah foto</button></div>
+ <button class="btn g" onclick="simpanSelesaiAg()">Simpan</button></div>`);gambarFotoAg()}
+function gambarFotoAg(){const e=$('#af');if(e)e.innerHTML=AGFOTO.length?`<div class="g2" style="margin:10px 0">${AGFOTO.map((f,i)=>`<div style="position:relative"><img src="${f}" style="width:100%;border-radius:10px;aspect-ratio:4/3;object-fit:cover"><button onclick="AGFOTO.splice(${i},1);gambarFotoAg()" style="position:absolute;top:6px;right:6px;background:#000a;color:#fff;border:0;border-radius:99px;width:26px;height:26px">×</button></div>`).join('')}</div>`:''}
+function tambahFotoAg(){const i=document.createElement('input');i.type='file';i.accept='image/*';i.multiple=true;i.onchange=async()=>{for(const f of [...i.files].slice(0,8-AGFOTO.length)){try{AGFOTO.push(await kecilkan(f,1600,.8))}catch(e){}}gambarFotoAg()};i.click()}
+async function simpanSelesaiAg(){const b=event.target;b.disabled=true;b.textContent='Menyimpan…';
+ try{const foto=[...(AGC.foto||[])];for(const f of AGFOTO)foto.push(await APIA.foto(f));await APIA.simpan({status:'selesai',hasil:$('#ah').value.trim()||null,foto},AGC.id);toast('Tersimpan');STACK.pop();STACK.pop();push(()=>vAgenda(AGC.id))}
+ catch(e){toast(e.message);b.disabled=false;b.textContent='Simpan'}}
+
+/* Rekap kegiatan (PDF) — semua aktivitas Bapak terdata */
+let ARK={bln:String(new Date().getMonth()+1).padStart(2,'0'),thn:String(new Date().getFullYear())};
+function vRekapAgenda(){const B=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],y=new Date().getFullYear();
+ render(bar('Rekap kegiatan','Semua agenda, janji temu, undangan')+`<div class="w"><div class="card"><b>Periode</b><div class="row" style="margin-top:8px"><select onchange="ARK.bln=this.value"><option value="semua" ${ARK.bln==='semua'?'selected':''}>Setahun penuh</option>${B.map((n,i)=>{const v=String(i+1).padStart(2,'0');return `<option value="${v}" ${ARK.bln===v?'selected':''}>${n}</option>`}).join('')}</select><select onchange="ARK.thn=this.value">${[y,y-1].map(t=>`<option ${ARK.thn==t?'selected':''}>${t}</option>`).join('')}</select></div></div>
+ <button class="btn" onclick="cetakAgenda()">🖨️ Buat PDF</button></div>`)}
+function cetakAgenda(){return kerja(async()=>{const B=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+ const a=ARK.bln==='semua'?`${ARK.thn}-01-01`:`${ARK.thn}-${ARK.bln}-01`,b=ARK.bln==='semua'?`${+ARK.thn+1}-01-01`:(ARK.bln==='12'?`${+ARK.thn+1}-01-01`:`${ARK.thn}-${String(+ARK.bln+1).padStart(2,'0')}-01`);
+ const ls=(await APIA.rentang(keISO(a),keISO(b))).filter(x=>x.status!=='batal'),per=ARK.bln==='semua'?'Tahun '+ARK.thn:B[+ARK.bln-1]+' '+ARK.thn;
+ const d=await pdfBaru('Rekap Kegiatan Arridhan Pranoto',per+' · Anggota DPRD Kota Binjai',true);
+ para(d,Object.entries(AJ).map(([k,v])=>`${v.n}: ${ls.filter(x=>x.jenis===k).length}`).join(' · ')+` · Total: ${ls.length}`,{b:1});
+ tabel(d,{head:[['No','Tanggal','Jam','Jenis','Kegiatan','Tempat','Status','Hasil / catatan']],body:ls.map((x,i)=>[i+1,tglW(x.mulai,{weekday:'short',day:'numeric',month:'short'}),jamW(x.mulai)+'–'+jamW(x.selesai),(AJ[x.jenis]||AJ.lain).n+(x.diwakilkan?' (diwakilkan)':''),x.judul,x.lokasi||'-',AGST[x.status],x.hasil||'-'])});
+ if(!ls.length)para(d,'Tidak ada kegiatan pada periode ini.');kaki(d,'RASA · Rumah Aspirasi Arridhan Pranoto · dokumen internal');siap(d.output('blob'),`Rekap_Kegiatan_${per.replace(/ /g,'_')}.pdf`)})}
+
+/* Kartu dasbor */
+function agendaDash(ls,nj){const it=ls.filter(x=>x.status==='terjadwal');
+ return `<div class="card"><div class="li" style="cursor:default"><div><p class="k">📅 Agenda hari ini</p><h3>${it.length?it.length+' kegiatan':'Belum ada agenda'}</h3></div><button class="btn o s" style="width:auto;margin:0;padding:8px 12px" onclick="AGT=hariIniW();go('agenda')">Buka</button></div>
+ ${it.slice(0,4).map(x=>`<p style="margin-top:6px"><b>${jamW(x.mulai)}</b> ${esc(x.judul)}</p>`).join('')}${nj?`<p style="margin-top:8px;color:var(--o)">🤝 ${nj} permintaan janji temu menunggu</p>`:''}</div>`}
+
+/* ---------- JANJI TEMU: warga ---------- */
+async function vJanjiSaya(){let js=[];try{js=await APIJ.saya()}catch(e){toast(e.message)}const aktif=js.find(j=>J_AKTIF.includes(j.status)&&new Date(j.selesai)>new Date());
+ render(bar('Janji temu','Bertemu Bapak Arridhan Pranoto')+`<div class="w">
+ <div class="note">Pilih jam yang masih kosong. Tim Rumah Aspirasi akan mengonfirmasi. Bila Bapak mendadak ada tugas, <b>waktu bisa diubah</b> dan Anda akan diberi tahu.</div>
+ ${aktif?`<div class="card"><p class="k">Janji Anda · ${aktif.kode}</p><h3>${tglW(aktif.mulai)}</h3><p style="font-size:20px;font-weight:800;color:var(--b)">${jamW(aktif.mulai)} WIB</p><span class="pill ${JCLS[aktif.status]}">${JST[aktif.status]}</span>
+  ${aktif.status==='diubah'&&aktif.alasan?`<div class="warn" style="margin:10px 0 0">${esc(aktif.alasan)}</div>`:''}<p class="muted" style="margin-top:8px">📍 Rumah Aspirasi, Jl. Masjid Baiturrahman No. 22, Berngam, Binjai Kota</p>
+  <button class="btn r s" onclick="batalJanjiSaya(${aktif.id})">Batalkan janji</button></div>`:`<button class="btn" onclick="push(()=>vJanjiBaru())">+ Ajukan janji temu</button>`}
+ <h3 class="sec">Riwayat</h3>${js.filter(j=>j!==aktif).map(j=>`<div class="card li" style="cursor:default"><div><p class="k">${j.kode} · ${esc(j.keperluan)}</p><h3>${tglW(j.mulai,{weekday:'short',day:'numeric',month:'short',year:'numeric'})} · ${jamW(j.mulai)}</h3>${j.alasan?`<p>${esc(j.alasan)}</p>`:''}</div><span class="pill ${JCLS[j.status]}">${JST[j.status]}</span></div>`).join('')||'<div class="card empty">Belum ada riwayat.</div>'}</div>`)}
+async function batalJanjiSaya(id){if(!confirm('Batalkan janji temu ini?'))return;try{await APIJ.batalSaya(id);toast('Janji dibatalkan');vJanjiSaya()}catch(e){toast(errA(e))}}
+
+let JB={};
+async function vJanjiBaru(segar){const tim=isTim();if(!segar)JB={tgl:null,slot:null,kep:JKEP[0],ur:'',org:1,nama:'',hp:''};
+ const hari=[];let d=hariIniW();for(let i=0;hari.length<(tim?21:14)&&i<40;i++){const w=new Date(d+'T12:00:00+07:00').getUTCDay();if(tim||(w!==0&&w!==6))hari.push(d);d=tambahHari(d,1)}
+ if(!JB.tgl)JB.tgl=hari[0];let sl=[];try{sl=await APIJ.slot(JB.tgl)}catch(e){toast(e.message)}
+ render(bar(tim?'Input janji temu':'Ajukan janji temu','Pilih hari & jam yang kosong')+`<div class="w">
+ ${tim?`<div class="card"><b>Tamu</b><label class="lbl">Nama</label><input id="jb_nama" value="${esc(JB.nama)}"><label class="lbl">No. WhatsApp</label><input id="jb_hp" inputmode="tel" value="${esc(JB.hp)}"></div>`:''}
+ <div class="card"><b>Hari</b><div style="display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding-bottom:4px">${hari.map(h=>`<button onclick="simpanJB();JB.tgl='${h}';JB.slot=null;vJanjiBaru(1)" style="flex:0 0 auto;min-width:62px;padding:8px 6px;border-radius:12px;border:1.5px solid ${JB.tgl===h?'var(--b)':'var(--line,#dfe3ee)'};background:${JB.tgl===h?'var(--b)':'#fff'};color:${JB.tgl===h?'#fff':'inherit'};font:inherit;text-align:center"><small style="display:block;opacity:.8">${tglW(keISO(h,'12:00'),{weekday:'short'})}</small><b style="font-size:17px">${tglW(keISO(h,'12:00'),{day:'numeric'})}</b><small style="display:block;opacity:.8">${tglW(keISO(h,'12:00'),{month:'short'})}</small></button>`).join('')}</div></div>
+ <div class="card"><b>Jam kosong</b> <span class="muted">· 30 menit</span>${sl.length?`<div class="chips" style="margin-top:10px">${sl.map(s=>`<span class="chip ${JB.slot===s?'on':''}" onclick="simpanJB();JB.slot='${s}';vJanjiBaru(1)">${jamW(s)}</span>`).join('')}</div>`:'<p class="muted" style="margin-top:8px">Tidak ada jam kosong di hari ini. Pilih hari lain.</p>'}
+ ${tim?`<label class="lbl">Atau jam lain (khusus tim)</label><input id="jb_jam" type="time" value="${JB.jamLain||''}">`:''}</div>
+ <div class="card"><b>Keperluan</b><div class="chips" style="margin-top:10px">${JKEP.map(k=>`<span class="chip ${JB.kep===k?'on':''}" onclick="simpanJB();JB.kep='${k}';vJanjiBaru(1)">${k}</span>`).join('')}</div>
+ <label class="lbl">Ceritakan singkat</label><textarea id="jb_ur" placeholder="Agar Bapak bisa menyiapkan diri">${esc(JB.ur)}</textarea>
+ <label class="lbl">Jumlah orang yang datang</label><input id="jb_org" type="number" min="1" max="20" inputmode="numeric" value="${JB.org}"></div>
+ <button class="btn" onclick="kirimJanji()">${tim?'Simpan janji temu':'Kirim permintaan'}</button></div>`)}
+function simpanJB(){['ur','org','nama','hp'].forEach(k=>{const e=$('#jb_'+k);if(e)JB[k]=e.value});const e=$('#jb_jam');if(e)JB.jamLain=e.value}
+async function kirimJanji(){simpanJB();const tim=isTim();let mulai=JB.slot;
+ if(tim&&JB.jamLain)mulai=keISO(JB.tgl,JB.jamLain);if(!mulai)return toast('Pilih jam');
+ if(tim&&!JB.nama.trim())return toast('Isi nama tamu');if(!JB.ur.trim()&&JB.kep==='Lainnya')return toast('Ceritakan keperluannya');
+ const b=event.target;b.disabled=true;
+ try{const j=await APIJ.kirim({keperluan:JB.kep,uraian:JB.ur.trim()||null,jumlah_orang:Math.min(20,Math.max(1,+JB.org||1)),mulai,tamu_nama:tim?JB.nama.trim():null,tamu_hp:tim?JB.hp.replace(/\D/g,'')||null:null});
+  if(tim){await APIJ.ubah(j.id,'disetujui',null,null).catch(()=>{});toast('Janji temu disimpan & masuk agenda');STACK.pop();return push(()=>vJanjiAdmin(j.id))}
+  STACK.pop();toast('Permintaan terkirim');vJanjiSaya()}catch(e){toast(errA(e));b.disabled=false}}
+
+/* ---------- JANJI TEMU: tim ---------- */
+let FJT='menunggu';
+async function aJanji(){let js=[],np=0;try{[js,[,np]]=await Promise.all([APIJ.semua(),hitungKantor()])}catch(e){toast(e.message)}
+ const kini=new Date(),grup={menunggu:js.filter(j=>j.status==='menunggu'),datang:js.filter(j=>['disetujui','diubah'].includes(j.status)&&new Date(j.selesai)>=kini),lewat:js.filter(j=>!J_AKTIF.includes(j.status)||new Date(j.selesai)<kini).reverse()};
+ render(`<div class="adm"><h1>Janji temu</h1><small>${grup.menunggu.length} menunggu · ${grup.datang.length} akan datang</small></div><div class="w">
+ ${subKantor('janji',grup.menunggu.length,np)}<button class="btn s" style="margin:0 0 12px" onclick="push(()=>vJanjiBaru())">+ Input janji temu (tamu datang / telepon)</button>
+ <div class="chips" style="margin-bottom:12px">${[['menunggu','Menunggu'],['datang','Akan datang'],['lewat','Riwayat']].map(([k,n])=>`<span class="chip ${FJT===k?'on':''}" onclick="FJT='${k}';aJanji()">${n} (${grup[k].length})</span>`).join('')}</div>
+ ${grup[FJT].map(jItem).join('')||'<div class="card empty">Tidak ada.</div>'}</div>`+navA())}
+function jNama(j){return j.tamu_nama?esc(j.tamu_nama)+' (tamu)':tutup(j.pemohon?.nama)?'<span class="mask">••••••</span>':esc(j.pemohon?.nama||'Warga')}
+function jItem(j){return `<div class="card li" onclick="push(()=>vJanjiAdmin(${j.id}))"><div><p class="k">${j.kode} · ${tglW(j.mulai,{weekday:'short',day:'numeric',month:'short'})} · <b>${jamW(j.mulai)}</b></p><h3>${jNama(j)}</h3><p>${esc(j.keperluan)}${j.jumlah_orang>1?' · '+j.jumlah_orang+' orang':''}</p></div><span class="pill ${JCLS[j.status]}">${JST[j.status]}</span></div>`}
+let JC=null;
+async function vJanjiAdmin(id){const js=await APIJ.semua().catch(()=>[]);const j=js.find(x=>x.id==id);if(!j)return toast('Janji temu tidak ditemukan');JC=j;
+ const hp=j.tamu_hp||(j.pemohon&&!tutup(j.pemohon.hp)?j.pemohon.hp:''),aktif=J_AKTIF.includes(j.status);
+ const ag=await APIA.rentang(new Date(+new Date(j.mulai)-6*36e5).toISOString(),new Date(+new Date(j.mulai)+6*36e5).toISOString()).catch(()=>[]);
+ const bt=bentrok(j.mulai,j.selesai,ag).filter(x=>x.janji_id!=j.id);
+ render(bar(j.kode,JST[j.status])+`<div class="w">
+ ${bt.length&&aktif?`<div class="warn"><b>Bertabrakan dengan agenda:</b>${bt.map(x=>`<br>• ${jamW(x.mulai)}–${jamW(x.selesai)} ${esc(x.judul)}`).join('')}<br>Sebaiknya ubah waktu janji ini.</div>`:''}
+ <div class="card"><p class="k">${tglW(j.mulai)}</p><p style="font-size:22px;font-weight:800;color:var(--b)">${jamW(j.mulai)}–${jamW(j.selesai)} WIB</p>
+ <p style="margin-top:6px"><span class="muted">Pemohon:</span> <b>${jNama(j)}</b>${j.pemohon?.kelurahan?' · '+esc(j.pemohon.kelurahan):''}</p>
+ <p><span class="muted">Keperluan:</span> ${esc(j.keperluan)}${j.jumlah_orang>1?' · '+j.jumlah_orang+' orang':''}</p>${j.uraian?`<p style="margin-top:6px">${esc(j.uraian)}</p>`:''}
+ ${j.alasan?`<p class="muted" style="margin-top:6px">Catatan: ${esc(j.alasan)}</p>`:''}</div>
+ ${hp?`<a class="btn g" target="_blank" href="https://wa.me/${waNo(hp)}?text=${encodeURIComponent(waJanji(j))}">${ic('wa',18)} Kabari lewat WhatsApp</a>`:''}
+ ${j.status==='menunggu'?`<button class="btn g" onclick="ubahJanji('disetujui')">✓ Setujui jam ini</button>`:''}
+ ${aktif?`<button class="btn y" onclick="push(vJanjiGeser)">Ubah waktu</button><button class="btn r" onclick="push(()=>vJanjiTolak('${j.status==='menunggu'?'ditolak':'batal'}'))">${j.status==='menunggu'?'Tolak':'Batalkan'}</button>`:''}
+ ${['disetujui','diubah'].includes(j.status)&&new Date(j.mulai)<=new Date()?`<button class="btn g" onclick="ubahJanji('selesai')">✓ Sudah bertemu</button><button class="btn o" onclick="ubahJanji('tidak_hadir')">Tidak hadir</button>`:''}
+ ${j.agenda_id?`<button class="btn o" onclick="push(()=>vAgenda(${j.agenda_id}))">📅 Lihat di agenda</button>`:''}
+ <div class="card"><b>Perjalanan</b>${(j.riwayat||[]).map(r=>`<div class="step"><div class="n">•</div><div><b>${JST[r.status]||r.status}</b><span>${r.mulai?'Jadwal '+tglW(r.mulai,{day:'numeric',month:'short'})+' '+jamW(r.mulai)+' · ':''}${r.catatan?esc(r.catatan)+' · ':''}${tgl(r.t)}</span></div></div>`).join('')}</div></div>`)}
+function waJanji(j){const w=`${tglW(j.mulai)} pukul ${jamW(j.mulai)} WIB`,nm=j.tamu_nama||j.pemohon?.nama||'';let t=`Assalamualaikum ${nm}. `;
+ t+=j.status==='diubah'?`Mohon maaf, karena ada agenda mendadak, janji temu dengan Bapak Arridhan Pranoto (${j.kode}) kami pindahkan ke ${w}.`:j.status==='ditolak'||j.status==='batal'?`Mohon maaf, janji temu ${j.kode} belum dapat dilaksanakan${j.alasan?' karena '+j.alasan.charAt(0).toLowerCase()+j.alasan.slice(1):''}. Silakan ajukan waktu lain.`:`Janji temu dengan Bapak Arridhan Pranoto (${j.kode}) terjadwal ${w}.`;
+ if(J_AKTIF.includes(j.status))t+=' Tempat: Rumah Aspirasi, Jl. Masjid Baiturrahman No. 22, Berngam, Binjai Kota.';return t+'\n\n— Tim Rumah Aspirasi'}
+async function ubahJanji(st,mulai,alasan){try{await APIJ.ubah(JC.id,st,mulai,alasan);toast('Tersimpan');const id=JC.id;STACK.pop();push(()=>vJanjiAdmin(id))}catch(e){toast(errA(e))}}
+let JG={};
+async function vJanjiGeser(segar){const j=JC;if(!segar)JG={tgl:kunciTgl(j.mulai),slot:null,ket:'Bapak ada agenda mendadak'};
+ const hari=[];let d=hariIniW();for(let i=0;i<21;i++){hari.push(d);d=tambahHari(d,1)}
+ let sl=[];try{sl=await APIJ.slot(JG.tgl,j.id)}catch(e){toast(e.message)}
+ render(bar('Ubah waktu '+j.kode,'Sekarang: '+tglW(j.mulai,{weekday:'short',day:'numeric',month:'short'})+' '+jamW(j.mulai))+`<div class="w">
+ <div class="card"><b>Hari baru</b><div style="display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding-bottom:4px">${hari.map(h=>`<button onclick="JG.ket=$('#jg_ket').value;JG.tgl='${h}';JG.slot=null;vJanjiGeser(1)" style="flex:0 0 auto;min-width:62px;padding:8px 6px;border-radius:12px;border:1.5px solid ${JG.tgl===h?'var(--b)':'#dfe3ee'};background:${JG.tgl===h?'var(--b)':'#fff'};color:${JG.tgl===h?'#fff':'inherit'};font:inherit;text-align:center"><small style="display:block;opacity:.8">${tglW(keISO(h,'12:00'),{weekday:'short'})}</small><b style="font-size:17px">${tglW(keISO(h,'12:00'),{day:'numeric'})}</b></button>`).join('')}</div></div>
+ <div class="card"><b>Jam kosong</b>${sl.length?`<div class="chips" style="margin-top:10px">${sl.map(s=>`<span class="chip ${JG.slot===s?'on':''}" onclick="JG.ket=$('#jg_ket').value;JG.slot='${s}';vJanjiGeser(1)">${jamW(s)}</span>`).join('')}</div>`:'<p class="muted" style="margin-top:8px">Tidak ada jam kosong di hari ini.</p>'}
+ <label class="lbl">Atau jam lain</label><input id="jg_jam" type="time"></div>
+ <div class="card"><label class="lbl" style="margin-top:0">Keterangan untuk pemohon</label><input id="jg_ket" value="${esc(JG.ket)}"></div>
+ <button class="btn" onclick="simpanGeser()">Simpan waktu baru & beri tahu</button></div>`)}
+function simpanGeser(){const jl=$('#jg_jam').value,m=jl?keISO(JG.tgl,jl):JG.slot;if(!m)return toast('Pilih jam baru');STACK.pop();ubahJanji('diubah',m,$('#jg_ket').value.trim())}
+function vJanjiTolak(st){render(bar(st==='ditolak'?'Tolak janji temu':'Batalkan janji temu',JC.kode)+`<div class="w"><div class="card"><b>Alasan</b> <span class="muted">(terlihat oleh pemohon)</span>
+ <div class="chips" style="margin-top:10px">${['Bapak sedang ada tugas di luar kota','Jadwal Bapak penuh, silakan pilih hari lain','Keperluan dapat dibantu tim tanpa bertemu Bapak','Mohon datang ke Rumah Aspirasi pada jam pelayanan'].map(a=>`<span class="chip" onclick="pilih(this);$('#jt_al').value=this.textContent">${a}</span>`).join('')}</div>
+ <textarea id="jt_al" style="margin-top:10px"></textarea></div><button class="btn r" onclick="const a=$('#jt_al').value.trim();if(!a)return toast('Tulis alasannya');STACK.pop();ubahJanji('${st}',null,a)">Simpan</button></div>`)}
+
+/* ---------- BUKTI SERAH TERIMA PROPOSAL ---------- */
+let SR={};
+function vSerah(){const p=PCUR,dana=['dana','pembangunan'].includes(p.jenis),un=p.jenis==='undangan';
+ SR={foto:[],ttd:null,penerima:p.kontak_nama||'',jabatan:'',nominal:p.nominal_setuju||'',barang:'',tgl:hariIniW(),catatan:'',wakil:''};
+ render(bar(un?'Catat kehadiran':p.jenis==='papan_bunga'?'Bukti papan bunga':'Bukti serah terima',p.kode+' · '+esc(p.lembaga))+`<div class="w">
+ ${dana?`<div class="card"><b>Penerima</b><label class="lbl">Nama penerima</label><input id="sr_penerima" value="${esc(SR.penerima)}"><label class="lbl">Jabatan / hubungan</label><input id="sr_jabatan" placeholder="Contoh: Ketua panitia"><label class="lbl">Nominal yang diserahkan (Rp)</label><input id="sr_nominal" inputmode="numeric" oninput="fmtRp(this)" value="${SR.nominal?Number(SR.nominal).toLocaleString('id-ID'):''}">${p.jenis==='pembangunan'?`<label class="lbl">Atau barang yang diserahkan</label><textarea id="sr_barang"></textarea>`:''}</div>`:''}
+ ${un?`<div class="card"><b>Yang hadir</b><div class="chips" style="margin-top:10px"><span class="chip on" onclick="pilih(this);SR.wakil=''">Bapak hadir langsung</span><span class="chip" onclick="pilih(this);SR.wakil='x'">Diwakilkan</span></div><label class="lbl">Bila diwakilkan, oleh siapa</label><input id="sr_wakilnama"></div>`:''}
+ <div class="card"><label class="lbl" style="margin-top:0">Tanggal</label><input id="sr_tgl" type="date" value="${SR.tgl}"></div>
+ <div class="card"><b>Foto ${dana?'penyerahan':un?'kegiatan':'papan bunga terpasang'}</b> <span class="pill ditolak">Wajib</span><div id="sr_f"></div><button class="btn o s" onclick="tambahFotoSr()">${ic('cam',16)} Tambah foto</button></div>
+ ${dana?`<div class="card"><b>Tanda tangan penerima</b> <span class="pill ditolak">Wajib</span><p class="muted">Minta penerima tanda tangan di kotak ini dengan jari.</p>
+  <canvas id="sr_ttd" width="900" height="360" style="width:100%;height:170px;border:1.5px dashed #b9c2da;border-radius:12px;background:#fff;touch-action:none;margin-top:8px"></canvas><button class="btn o s" onclick="ttdHapus()">Ulangi tanda tangan</button></div>`:''}
+ <div class="card"><label class="lbl" style="margin-top:0">Catatan</label><textarea id="sr_catatan" placeholder="${un?'Isi sambutan, kesan, tindak lanjut':'Catatan penyerahan (opsional)'}"></textarea></div>
+ <button class="btn g" onclick="simpanSerah()">Simpan bukti</button></div>`);gambarSr();if(dana)ttdSiap()}
+function gambarSr(){const e=$('#sr_f');if(e)e.innerHTML=SR.foto.length?`<div class="g2" style="margin:10px 0">${SR.foto.map((f,i)=>`<div style="position:relative"><img src="${f}" style="width:100%;border-radius:10px;aspect-ratio:4/3;object-fit:cover"><button onclick="SR.foto.splice(${i},1);gambarSr()" style="position:absolute;top:6px;right:6px;background:#000a;color:#fff;border:0;border-radius:99px;width:26px;height:26px">×</button></div>`).join('')}</div>`:'<p class="muted" style="margin:6px 0">Belum ada foto.</p>'}
+function tambahFotoSr(){const i=document.createElement('input');i.type='file';i.accept='image/*';i.multiple=true;i.onchange=async()=>{for(const f of [...i.files].slice(0,6-SR.foto.length)){try{SR.foto.push(await kecilkan(f,1600,.8))}catch(e){}}gambarSr()};i.click()}
+let TTD_ADA=false;
+function ttdSiap(){const c=$('#sr_ttd'),x=c.getContext('2d');TTD_ADA=false;x.lineWidth=5;x.lineCap='round';x.lineJoin='round';x.strokeStyle='#111';let on=false;
+ const pt=e=>{const r=c.getBoundingClientRect();return [(e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height]};
+ c.onpointerdown=e=>{on=true;c.setPointerCapture(e.pointerId);const [a,b]=pt(e);x.beginPath();x.moveTo(a,b)};
+ c.onpointermove=e=>{if(!on)return;const [a,b]=pt(e);x.lineTo(a,b);x.stroke();TTD_ADA=true};c.onpointerup=c.onpointercancel=()=>on=false}
+function ttdHapus(){const c=$('#sr_ttd');c.getContext('2d').clearRect(0,0,c.width,c.height);TTD_ADA=false}
+async function simpanSerah(){const p=PCUR,dana=['dana','pembangunan'].includes(p.jenis),un=p.jenis==='undangan',v=k=>($('#sr_'+k)?.value||'').trim();
+ if(!SR.foto.length)return toast('Tambahkan minimal 1 foto');if(dana&&!v('penerima'))return toast('Isi nama penerima');if(dana&&!TTD_ADA)return toast('Minta penerima tanda tangan dulu');
+ const b=event.target;b.disabled=true;b.textContent='Mengunggah…';
+ try{const up=async(blob,ext,type)=>{const pth=`${ME.id}/serah/${Date.now()}_${Math.random().toString(36).slice(2,6)}.${ext}`;if(DEMO)return pth;const {error}=await sb.storage.from('foto').upload(pth,blob,{contentType:type});if(error)throw Error('Gagal mengunggah: '+error.message);return pth};
+  const foto=[];for(const f of SR.foto)foto.push(await up(dataURLtoBlob(f),'jpg','image/jpeg'));
+  const ttd=dana?await up(dataURLtoBlob($('#sr_ttd').toDataURL('image/png')),'png','image/png'):null;
+  const s={foto,ttd,tanggal:v('tgl'),catatan:v('catatan')||null,...(dana?{penerima:v('penerima'),jabatan:v('jabatan')||null,nominal:angkaRp(v('nominal')),barang:v('barang')||null}:{}),...(un?{wakil:SR.wakil?v('wakilnama')||'Tim Rumah Aspirasi':null}:{})};
+  if(DEMO){const ls=LS.get('proposal',[]),x=ls.find(q=>q.id==p.id);x.serah=s;x.status='selesai';x.riwayat.push({status:'selesai',catatan:'Bukti tersimpan',t:nowISO()});LS.set('proposal',ls)}
+  else{const {error}=await sb.rpc('proposal_serah',{p_id:p.id,p_serah:s});if(error)throw Error(errA(error))}
+  toast('Bukti tersimpan');STACK.pop();STACK.pop();push(()=>vProposalAdmin(p.id))}catch(e){toast(errA(e));b.disabled=false;b.textContent='Simpan bukti'}}
+async function urlSerah(s){if(!s)return {};const ps=[...(s.foto||[]),...(s.ttd?[s.ttd]:[])];if(DEMO||!ps.length)return {};const {data}=await sb.storage.from('foto').createSignedUrls(ps,3600);const m={};(data||[]).forEach(x=>m[x.path]=x.signedUrl);return m}
+function kartuSerah(p,m){const s=p.serah;if(!s)return '';const dana=['dana','pembangunan'].includes(p.jenis);
+ return `<div class="card"><b>${dana?'Bukti serah terima':p.jenis==='undangan'?'Catatan kehadiran':'Bukti papan bunga'}</b>
+ ${dana?`<p style="margin-top:6px">Diterima oleh <b>${esc(s.penerima||'')}</b>${s.jabatan?' ('+esc(s.jabatan)+')':''}</p>${s.nominal?`<p>Nominal: <b>${rp(s.nominal)}</b></p>`:''}${s.barang?`<p>Barang: ${esc(s.barang)}</p>`:''}`:''}
+ ${p.jenis==='undangan'?`<p style="margin-top:6px">${s.wakil?'Diwakilkan oleh <b>'+esc(s.wakil)+'</b>':'Bapak hadir langsung'}</p>`:''}
+ <p class="muted">${s.tanggal?tglA(s.tanggal):''}</p>${s.catatan?`<p style="margin-top:6px">${esc(s.catatan)}</p>`:''}
+ ${(s.foto||[]).length?`<div class="g2" style="margin-top:10px">${s.foto.map(f=>m[f]?`<a href="${m[f]}" target="_blank"><img src="${m[f]}" style="width:100%;border-radius:10px;aspect-ratio:4/3;object-fit:cover"></a>`:'').join('')}</div>`:''}
+ ${s.ttd&&m[s.ttd]?`<p class="muted" style="margin-top:8px">Tanda tangan penerima:</p><img src="${m[s.ttd]}" style="width:60%;max-width:260px;background:#fff;border:1px solid #e3e7f0;border-radius:8px">`:''}
+ ${dana?`<button class="btn o s" style="margin-top:10px" onclick="cetakTandaTerima()">🖨️ Cetak tanda terima</button>`:''}</div>`}
+function cetakTandaTerima(){return kerja(async()=>{const p=PCUR,s=p.serah,m=await urlSerah(s);const d=await pdfBaru('Tanda Terima Bantuan',p.kode+' · Rumah Aspirasi Arridhan Pranoto',false);
+ para(d,'Telah diterima bantuan dari Rumah Aspirasi Arridhan Pranoto (dana CSR, bukan dana pemerintah) dengan rincian:');
+ tabel(d,{head:[['Keterangan','']],body:[['Lembaga',p.lembaga],['Kegiatan',p.judul],['Lokasi',[p.alamat,p.kelurahan,p.kecamatan].filter(Boolean).join(', ')],['Bentuk bantuan',s.nominal?rp(s.nominal):(s.barang||PJ[p.jenis].n)],['Tanggal diterima',s.tanggal?tglA(s.tanggal):'-'],['Diterima oleh',(s.penerima||'')+(s.jabatan?' ('+s.jabatan+')':'')]]});d._y=(d.lastAutoTable?.finalY||d._y)+8;
+ if(s.ttd&&m[s.ttd]){const g=await gambar(m[s.ttd]);if(g){perlu(d,40);para(d,'Tanda tangan penerima,');d.addImage(g,'PNG',15,d._y,60,24);d._y+=26;para(d,s.penerima||'',{b:1})}}
+ const fs=(s.foto||[]).map(f=>m[f]).filter(Boolean).slice(0,2);if(fs.length){d._y+=4;perlu(d,70);para(d,'Dokumentasi penyerahan:');let x=15;for(const u of fs){const g=await gambar(u);if(g){d.addImage(g,'JPEG',x,d._y,85,60);x+=90}}d._y+=64}
+ kaki(d,'RASA · Rumah Aspirasi Arridhan Pranoto');siap(d.output('blob'),`Tanda_Terima_${p.kode}.pdf`)})}
+
+/* Lembar Excel untuk database lengkap master */
+function lembarAgenda(ls,nm){return ['Agenda',[['No','Tanggal','Mulai','Selesai','Jenis','Kegiatan','Tempat','Status','Diwakilkan','Catatan','Hasil','Diinput oleh'],
+ ...ls.sort((a,b)=>a.mulai<b.mulai?-1:1).map((x,i)=>[i+1,kunciTgl(x.mulai),jamW(x.mulai),jamW(x.selesai),(AJ[x.jenis]||AJ.lain).n,x.judul,x.lokasi||'',AGST[x.status],x.diwakilkan?'Ya':'',x.catatan||'',x.hasil||'',nm(x.dibuat_oleh)])],[6,12,8,8,16,40,28,12,10,30,40,22]]}
+function lembarJanji(js,nm){return ['Janji temu',[['No','Kode','Tanggal','Jam','Pemohon','No HP tamu','Keperluan','Uraian','Jumlah orang','Status','Catatan','Diajukan'],
+ ...js.map((j,i)=>[i+1,j.kode,kunciTgl(j.mulai),jamW(j.mulai),j.tamu_nama||nm(j.pemohon_id),j.tamu_hp||'',j.keperluan,j.uraian||'',j.jumlah_orang,JST[j.status],j.alasan||'',wktX(j.created_at)])],[6,10,12,8,26,16,28,40,10,18,30,20]]}
