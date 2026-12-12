@@ -281,6 +281,7 @@ const unread=()=>LS.get('nseen_'+(ME&&ME.id),'')<LS.get('nlast_'+(ME&&ME.id),'')
 let navW=function(){const it=[['home','home','Beranda'],['laporan','list','Laporan saya'],['notif','bell','Notifikasi'],['akun','user','Akun']];
  return `<div class="nav">${it.map(([k,i,n])=>`<button class="${TAB===k?'on':''}" onclick="go('${k}')">${ic(i,22)}${k==='notif'&&unread()?'<span class="badge"></span>':''}${n}</button>`).join('')}</div>`}
 const segera=f=>toast(f+' hadir di tahap berikutnya');
+const kartuProposal=()=>`<div class="amb ${F('proposal')==='segera'?'soon':''}" style="background:#eef1fc;border:1px solid #c9d2f3;color:#1f2f7a" onclick="${F('proposal')==='segera'?`push(()=>vSegera('Proposal & undangan','Ajukan proposal kegiatan, undangan, dan papan bunga ke Rumah Aspirasi.'))`:'push(vProposal)'}"><div class="ic" style="background:#344cb8;color:#fff">${ic('doc',22)}</div><div style="flex:1"><b style="color:#1f2f7a">Proposal & undangan</b><span style="color:#4a5684">Dana kegiatan, undangan, papan bunga, pembangunan${F('proposal')==='segera'?' · segera hadir':''}</span></div>${ic('chev')}</div>`;
 
 /* ---------- Masuk ---------- */
 /* ---------- Daftar ---------- */
@@ -490,7 +491,7 @@ let UBAH_CUR=null;
    TAHAP 2 — pengaturan master, pendatang, suara, peran tim, privasi,
    ambulans + armada + sopir dadakan, pengajuan akses ke master
    ===================================================================== */
-const FITUR=[['daftar','Pendaftaran warga baru'],['pendatang','Akses pendatang'],['dukcapil','Urus dokumen Dukcapil'],['lampu','Lapor lampu jalan'],['lingkungan','Jalan & lingkungan'],['bansos','Bansos & BPJS'],['pelayanan','Pelayanan publik'],['ambulans','Ambulans gratis'],['usulan','Usulan pembangunan'],['reses','Reses DPRD'],['news','News update TikTok']];
+const FITUR=[['daftar','Pendaftaran warga baru'],['pendatang','Akses pendatang'],['dukcapil','Urus dokumen Dukcapil'],['lampu','Lapor lampu jalan'],['lingkungan','Jalan & lingkungan'],['bansos','Bansos & BPJS'],['pelayanan','Pelayanan publik'],['ambulans','Ambulans gratis'],['usulan','Usulan pembangunan'],['reses','Reses DPRD'],['proposal','Proposal & undangan'],['news','News update TikTok']];
 let PENG={fitur:{daftar:'aktif',pendatang:'aktif',dukcapil:'aktif',lampu:'aktif',lingkungan:'aktif',bansos:'aktif',pelayanan:'aktif',ambulans:'segera',usulan:'segera',reses:'segera'},perawatan:{aktif:false,pesan:'',sampai:''},segera:[],admin_verifikasi:true};
 const F=k=>(PENG.fitur||{})[k]||'aktif';
 /* Akses fitur per kelompok warga (diatur master) */
@@ -753,6 +754,7 @@ function wargaHome(){
  <h1>${pd?'Halo, '+esc(ME.nama.split(' ')[0]):'Warga bersuara, kami bergerak'}</h1><p>${pd?'Akses pendatang Kota Binjai. Layanan yang dibuka untuk Anda:':'Unggah persyaratan atau laporan, tim kami teruskan ke instansi terkait.'}</p><div class="gratis">GRATIS — LAPORKAN JIKA ADA YANG MEMINTA UANG</div></div>
  <div class="w lift">${q.length?`<div class="quick">${q.map(([k,i,bg,n])=>`<button style="background:${bg}" class="${F(k)==='segera'?'soon':''}" onclick="${F(k)==='segera'?`push(()=>vSegera('${n}'))`:`segera('${n}')`}">${ic(i,18)} ${n}</button>`).join('')}</div>`:''}
  ${sh('ambulans')?`<div class="amb ${F('ambulans')==='segera'?'soon':''}" onclick="${F('ambulans')==='segera'?`push(()=>vSegera('Ambulans gratis','Antar-jemput pasien ke rumah sakit, gratis untuk warga Kota Binjai.'))`:'push(vAmbulans)'}"><div class="ic">${ic('amb',22)}</div><div style="flex:1"><b>Ambulans gratis</b><span>Antar-jemput pasien ke rumah sakit${F('ambulans')==='segera'?' · segera hadir':''}</span></div>${ic('chev')}</div>`:''}
+ ${F('proposal')!=='mati'?kartuProposal():''}
  ${F('news')!=='mati'?kartuNews():''}
  ${sh('dukcapil')?`<h3 class="sec">Urus dokumen Dukcapil</h3><div class="g3">${d.map(([n,v])=>`<div class="doc ${F('dukcapil')==='segera'?'soon':''}" onclick="${F('dukcapil')==='segera'?`push(()=>vSegera('Urus dokumen Dukcapil'))`:`push(()=>vDukcapil('${n}'))`}"><div class="ic">${ic(v.i)}</div>${n}</div>`).join('')}</div>`:''}
  ${t.length?`<h3 class="sec">Laporkan masalah</h3><div class="g2">${t.map(([k,i,c,n,s,bg,bd])=>`<div class="tile ${F(k)==='segera'?'soon':''}" style="background:${bg};border-color:${bd}" onclick="${F(k)==='segera'?`push(()=>vSegera('${n}'))`:`push(()=>vLapor('${k}'))`}"><div class="ic" style="background:${c}">${ic(i)}</div><b>${n}</b><span>${s}</span></div>`).join('')}</div>`:''}
@@ -760,7 +762,7 @@ function wargaHome(){
  ${pd?`<div class="info">${ic('info',18)}<span>Setelah KTP/KK Anda resmi pindah ke Kota Binjai, ajukan <b>Perbarui data diri</b> di menu Akun agar layanan lain terbuka.</span></div>`:''}
  <p class="muted" style="margin-top:16px;text-align:center">Inisiatif Bapak Arridhan Pranoto, Anggota DPRD Kota Binjai. Bukan layanan resmi pemerintah. Tidak semua masalah dapat langsung selesai.</p></div>`+navW())}
 function homePendatang(){const sh=k=>F(k)!=='mati';
- const it=[['lampu','bulb','#f5b800','Lampu jalan mati','Di lingkungan tempat tinggal Anda',"push(()=>vLapor('lampu'))"],['dukcapil','arrow','#344cb8','Mau pindah ke Binjai','Bantuan surat pindah datang',"push(()=>vDukcapil('Pindah','Pindah datang'))"],['pelayanan','flag','#c0302b','Masalah yang saya alami di Binjai','Pelayanan publik yang menyangkut Anda',"push(()=>vLapor('pelayanan'))"]].filter(x=>sh(x[0]));
+ const it=[['lampu','bulb','#f5b800','Lampu jalan mati','Di lingkungan tempat tinggal Anda',"push(()=>vLapor('lampu'))"],['dukcapil','arrow','#344cb8','Mau pindah ke Binjai','Bantuan surat pindah datang',"push(()=>vDukcapil('Pindah','Pindah datang'))"],['pelayanan','flag','#c0302b','Masalah yang saya alami di Binjai','Pelayanan publik yang menyangkut Anda',"push(()=>vLapor('pelayanan'))"],['proposal','doc','#344cb8','Proposal & undangan','Ajukan proposal, undangan, papan bunga',"push(vProposal)"]].filter(x=>sh(x[0]));
  render(`<div class="hdr tall"><div class="brand"><img src="logo.png" alt="Logo"><div><b class="n">RASA</b><small><b>R</b>umah <b>AS</b>pirasi <b>A</b>rridhan</small></div></div>
  <h1>Halo, ${esc(ME.nama.split(' ')[0])}</h1><p>Akses pendatang Kota Binjai. Layanan yang tersedia untuk Anda:</p><div class="gratis">GRATIS — LAPORKAN JIKA ADA YANG MEMINTA UANG</div></div>
  <div class="w lift">${it.map(([k,i,c,n,s,fn])=>`<div class="card li ${F(k)==='segera'?'soon':''}" onclick="${F(k)==='segera'?`push(()=>vSegera('${n}'))`:fn}"><div style="display:flex;gap:12px;align-items:center"><div class="ic" style="width:40px;height:40px;border-radius:10px;background:${c};color:#fff;display:grid;place-items:center;flex:none">${ic(i)}</div><div><h3>${n}</h3><p>${s}</p></div></div>${ic('chev')}</div>`).join('')||'<div class="card empty">Layanan untuk pendatang sedang tidak tersedia.</div>'}
@@ -831,6 +833,7 @@ function vAkun(){const lv=NAMA_PERAN[ME.role]||'Warga Rumah Aspirasi';const w=ME
  <div class="up li" onclick="push(vGantiHp)"><div class="nm">Ganti nomor WhatsApp<small>Perlu kode OTP dari tim lewat WhatsApp</small></div>${ic('chev')}</div>
  ${w?`<div class="up li" onclick="push(vPerbaruiData)"><div class="nm">Perbarui data diri<small>Nama, NIK, alamat, kelurahan · diperiksa tim</small></div>${ic('chev')}</div>`:''}
  ${isStaf()?`<div class="up li" onclick="push(vPanduanTim)"><div class="nm">Video tutorial tim<small>Cara kerja sesuai peran Anda</small></div>${ic('chev')}</div>`:''}
+ ${!isTim()&&F('proposal')!=='mati'?`<div class="up li" onclick="push(vProposal)"><div class="nm">Proposal & undangan<small>Ajukan & pantau proposal, undangan, papan bunga</small></div>${ic('chev')}</div>`:''}
  ${F('news')!=='mati'?`<div class="up li" onclick="push(vNews)"><div class="nm">News update TikTok<small>Postingan terbaru @${TIKTOK}</small></div>${ic('chev')}</div>`:''}
  <div class="up li" onclick="push(vAturan)"><div class="nm">Aturan & sanksi<small>Baca sebelum melapor</small></div>${ic('chev')}</div></div>
  <div class="card"><b>Tentang RASA</b><p class="muted" style="margin-top:6px">RASA (Rumah ASpirasi Arridhan) adalah aplikasi bantuan warga gratis dari Rumah Aspirasi oleh Arridhan Pranoto, Anggota DPRD Kota Binjai. Bukan layanan resmi pemerintah; laporan diteruskan ke dinas terkait.</p><p class="muted" style="margin-top:6px">${ALAMAT_RA}</p></div>
@@ -865,17 +868,17 @@ async function simpanPengaturan(){const d=PDRAFT;const b=event.target;b.disabled
  try{await API.simpanPeng('akses_kelompok',d.akses_kelompok);await API.simpanPeng('fitur',d.fitur);await API.simpanPeng('perawatan',d.perawatan);await API.simpanPeng('segera',d.segera);await API.simpanPeng('admin_verifikasi',d.admin_verifikasi);PDRAFT=null;toast('Pengaturan tersimpan');pop()}catch(e){toast(errMsg(e));b.disabled=false}}
 
 /* ---------- Admin ---------- */
-function navA(){const it=[['home','chart','Dasbor'],['laporan','list','Laporan'],['ambulans','amb','Ambulans'],['orang','users','Warga & tim'],['akun','user','Akun']];
+function navA(){const it=[['home','chart','Dasbor'],['laporan','list','Laporan'],['proposal','doc','Proposal'],['ambulans','amb','Ambulans'],['orang','users','Warga & tim'],['akun','user','Akun']];
  return `<div class="nav">${it.map(([k,i,n])=>`<button class="${TAB===k?'on':''}" onclick="go('${k}')">${ic(i,22)}${n}</button>`).join('')}</div>`}
 async function admin(){
- if(TAB==='laporan')return aLaporan();if(TAB==='orang'||TAB==='warga')return aOrang();if(TAB==='ambulans')return aAmbulans();if(TAB==='akun')return vAkun();
- const [ls,wt,rs,ps,am,ak]=await Promise.all([API.semua(),API.warga('menunggu'),API.daftarReset().catch(()=>[]),API.daftarPerubahan().catch(()=>[]),API.ambSemua().catch(()=>[]),isMaster()?API.daftarAkses().catch(()=>[]):[]]);const c=f=>ls.filter(f).length;
+ if(TAB==='laporan')return aLaporan();if(TAB==='proposal')return aProposal();if(TAB==='orang'||TAB==='warga')return aOrang();if(TAB==='ambulans')return aAmbulans();if(TAB==='akun')return vAkun();
+ const [ls,wt,rs,ps,am,ak,pro]=await Promise.all([API.semua(),API.warga('menunggu'),API.daftarReset().catch(()=>[]),API.daftarPerubahan().catch(()=>[]),API.ambSemua().catch(()=>[]),isMaster()?API.daftarAkses().catch(()=>[]):[],APIP.semua().catch(()=>[])]);const c=f=>ls.filter(f).length;const prm=pro.filter(p=>['diterima','ditinjau'].includes(p.status)&&p.prioritas!=='ditahan');
  const wv=wt.filter(u=>u.terbuka!==false);
  const per=['dukcapil','lampu','lingkungan','bansos','pelayanan'].map(k=>[k,ls.filter(l=>katKey(l.kategori)===k).length]);const mx=Math.max(1,...per.map(x=>x[1]));
  const now=new Date().toLocaleDateString('id-ID',{month:'long',year:'numeric'});const amb=am.filter(a=>['menunggu','ditinjau'].includes(a.status));
  render(`${perawatanAktif()?'<div class="banner">Mode pemeliharaan aktif — warga melihat layar pemeliharaan</div>':''}<div class="adm"><small>RASA · ${isMaster()?'Master':'Admin pusat'}</small><h1>Dasbor</h1><small>Semua layanan · semua kecamatan · ${now}</small>
  <div class="chips"><span class="chip" onclick="SUB='tim';go('orang')">Kelola tim & sopir</span><span class="chip red" onclick="gantiModeSopir(true)">Mode sopir</span>${isMaster()?`<span class="chip wh" onclick="push(vPengaturan)">⚙️ Pengaturan</span>`:''}<span class="chip" onclick="push(vPanduanTim)">▶ Video tutorial</span><span class="chip" onclick="push(vNews)">📰 News update</span>
- ${ak.length?`<span class="chip yel" onclick="push(vAkses)">Permintaan akses data (${ak.length})</span>`:''}${amb.length?`<span class="chip yel" onclick="go('ambulans')">Ambulans menunggu (${amb.length})</span>`:''}${wv.length?`<span class="chip yel" onclick="SUB='menunggu';go('orang')">Verifikasi warga (${wv.length})</span>`:''}${ps.length?`<span class="chip yel" onclick="SUB='perubahan';go('orang')">Perubahan data (${ps.length})</span>`:''}${rs.length?`<span class="chip yel" onclick="SUB='reset';go('orang')">Lupa PIN (${rs.length})</span>`:''}</div></div>
+ ${ak.length?`<span class="chip yel" onclick="push(vAkses)">Permintaan akses data (${ak.length})</span>`:''}${amb.length?`<span class="chip yel" onclick="go('ambulans')">Ambulans menunggu (${amb.length})</span>`:''}${prm.length?`<span class="chip yel" onclick="FPR='utama';go('proposal')">Proposal menunggu (${prm.length})</span>`:''}${wv.length?`<span class="chip yel" onclick="SUB='menunggu';go('orang')">Verifikasi warga (${wv.length})</span>`:''}${ps.length?`<span class="chip yel" onclick="SUB='perubahan';go('orang')">Perubahan data (${ps.length})</span>`:''}${rs.length?`<span class="chip yel" onclick="SUB='reset';go('orang')">Lupa PIN (${rs.length})</span>`:''}</div></div>
  <div class="w"><button class="btn y" style="margin:0 0 12px" onclick="push(()=>vBantu())">🏠 Bantu warga datang langsung</button>${spandukPush()}${isMaster()?`<div class="row" style="margin:0 0 12px"><button class="btn o s" style="margin:0" onclick="push(vData)">👥 Data warga & tim</button><button class="btn o s" style="margin:0" onclick="push(vCetakLaporan)">🖨️ Cetak laporan</button></div><button class="btn o s" style="margin:0 0 12px" onclick="push(vIzin)">🔐 Izin unduh database admin</button>`:`<button class="btn o s" style="margin:0 0 12px" onclick="push(vIzin)">🔐 Minta unduh database</button>`}<div class="stats"><div class="stat"><b style="color:var(--r)">${c(lewat)}</b><span>Lewat batas</span></div><div class="stat"><b style="color:var(--b)">${c(l=>l.status==='diterima')}</b><span>Baru masuk</span></div><div class="stat"><b style="color:var(--o)">${c(l=>['diteruskan','diproses'].includes(l.status))}</b><span>Di dinas</span></div><div class="stat"><b style="color:var(--g)">${c(l=>l.status==='selesai')}</b><span>Selesai</span></div></div>
  <div class="card bars"><b>Laporan per layanan</b>${per.map(([k,n])=>`<div class="r" onclick="FK='${k}';go('laporan')"><span>${KAT[k].n}</span><div class="t"><i style="width:${n/mx*100}%;background:${KAT[k].c}"></i></div><b>${n}</b></div>`).join('')}</div>
  <h3 class="sec">Perlu perhatian</h3>${ls.filter(l=>AKTIF.includes(l.status)).slice(0,6).map(aItem).join('')||'<div class="card empty">Belum ada laporan aktif.</div>'}
@@ -1236,7 +1239,7 @@ function vPushPandu(tolak){push(()=>render(bar('Aktifkan notifikasi','Sekali saj
 const kartuPush=()=>!isTim()?'':`<div class="card"><b>🔔 Notifikasi HP</b><p class="muted" style="margin-top:4px">${PUSH_ON?'Aktif di perangkat ini. Setiap permohonan dan aktivitas baru akan muncul di layar.':'Dapat kabar langsung saat ada permohonan atau aktivitas baru, tanpa membuka aplikasi.'}</p>${PUSH_ON?'<div class="row"><button class="btn o s" onclick="pushTes()">Kirim uji</button><button class="btn o s" onclick="pushMati()">Matikan</button></div>':'<button class="btn s" onclick="pushNyala()">Aktifkan notifikasi</button>'}</div>`;
 const spandukPush=()=>PUSH_ON||DEMO?'':`<div class="card li" style="background:#fff7d6" onclick="pushNyala()"><div><h3>🔔 Aktifkan notifikasi</h3><p>Agar tidak perlu mengecek berkala</p></div>${ic('chev')}</div>`;
 async function bukaTujuan(){const h=(TUJUAN||'').replace(/^#/,'');if(!h||LOCKED||!isTim()||ME.wajib_ganti_pin)return;TUJUAN='';history.replaceState(null,'',location.pathname+location.search);
- const m=h.match(/^(lap|amb)-(\d+)$/);STACK=[];BANTU=null;
+ const m=h.match(/^(lap|amb|pro)-(\d+)$/);STACK=[];BANTU=null;if(m&&m[1]==='pro')return push(()=>vProposalAdmin(+m[2]));
  if(m)return push(m[1]==='lap'?()=>vStatus(+m[2]):()=>vAmbAdmin(+m[2]));
  if(h==='akses'&&isMaster())return push(vAkses);if(h==='izin')return push(vIzin);
  if(['menunggu','minat','reset','perubahan','nomor'].includes(h)&&!ME.mode_sopir){SUB=h;go('orang')}}
@@ -1259,6 +1262,7 @@ function vNews(){
 (async()=>{try{await API.init();await API.pengaturan();ME=await API.me()}catch(e){console.error(e);if(!DEMO){render('<div class="w"><div class="card" style="text-align:center"><b>Tidak ada koneksi internet</b><p class="muted">Periksa data/WiFi lalu coba lagi.</p><button class="btn" onclick="location.reload()">Coba lagi</button></div></div>');return}}
  await pushCek();await home();bukaTujuan();if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{})})();
 </script>
-<script src="cetak.js?v=20"></script>
+<script src="cetak.js?v=21"></script>
+<script src="proposal.js?v=21"></script>
 </body>
 </html>
