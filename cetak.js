@@ -207,7 +207,7 @@ const ambilSekali=(id,j)=>kerja(async()=>{await (j==='pdf'?muatPdf():muatXls());
 const wktX=t=>t?jamF(t).replace(',',''):'';
 const xlsSemua=()=>{if(!isMaster())return;return kerja(async()=>{await muatXls();
  const T=(t,k)=>DEMO?Promise.resolve(LS.get(k,[])):semuaBaris(t);
- const [org,lps,lg,ct,amb,alog,arm,iz,ak,pro,agd,jtm]=await Promise.all([DEMO?LS.get('users',[]).map(dView):semuaBaris('pelapor_v'),ambilLaporan(),T('laporan_log','log'),T('catatan','cat'),T('ambulans','amb'),T('ambulans_log','amblog'),T('armada','armada'),DEMO?[]:semuaBaris('akses_unduh'),T('akses_data','akses'),DEMO?[]:semuaBaris('proposal').catch(()=>[]),DEMO?[]:semuaBaris('agenda').catch(()=>[]),DEMO?[]:semuaBaris('janji_temu').catch(()=>[])]);
+ const [org,lps,lg,ct,amb,alog,arm,iz,ak,pro,agd,jtm,pjl]=await Promise.all([DEMO?LS.get('users',[]).map(dView):semuaBaris('pelapor_v'),ambilLaporan(),T('laporan_log','log'),T('catatan','cat'),T('ambulans','amb'),T('ambulans_log','amblog'),T('armada','armada'),DEMO?[]:semuaBaris('akses_unduh'),T('akses_data','akses'),DEMO?[]:semuaBaris('proposal').catch(()=>[]),DEMO?[]:semuaBaris('agenda').catch(()=>[]),DEMO?[]:semuaBaris('janji_temu').catch(()=>[]),DEMO?[]:semuaBaris('perjalanan').catch(()=>[])]);
  const O=new Map(org.map(p=>[p.id,p])),nm=id=>id?(O.get(id)||{}).nama||'':'',kd=new Map(lps.map(l=>[l.id,l])),warga=urutOrang(org.filter(p=>p.role==='warga')),tim=urutOrang(org.filter(p=>p.role!=='warga'));
  const jl={},jt={},ja={};lps.forEach(l=>{if(!l.langsung)jl[l.pelapor_id]=(jl[l.pelapor_id]||0)+1;if(l.ditugaskan_ke)jt[l.ditugaskan_ke]=(jt[l.ditugaskan_ke]||0)+1});amb.forEach(a=>{if(a.sopir_id)ja[a.sopir_id]=(ja[a.sopir_id]||0)+1});
  const langsung=lps.filter(l=>l.langsung&&(l.pl||l._pl)).map(l=>({...(l.pl||l._pl),kode:l.kode,created_at:l.created_at}));
@@ -234,7 +234,7 @@ const xlsSemua=()=>{if(!isMaster())return;return kerja(async()=>{await muatXls()
   ['Armada',[['Nama','Jenis','Plat','Status','Catatan'],...arm.map(a=>[a.nama||'',a.jenis||'',a.plat||'',a.status||'',a.catatan||''])],[22,14,14,12,40]],
   ['Riwayat akses data',[['Jenis','Admin','Keperluan','Wilayah / tiket','Status','Diajukan','Diunduh','Jumlah orang'],...iz.map(a=>['Unduh database',nm(a.peminta),a.alasan||'',wilIzin(a),(PILL_IZIN[stIzin(a)]||['',a.status])[1],wktX(a.created_at),wktX(a.diunduh_at),a.jumlah??'']),...ak.map(a=>['Lihat data pelapor',nm(a.peminta),a.alasan||'',kd.get(a.laporan_id)?.kode||'',a.status||'',wktX(a.created_at),'',''])],[20,24,40,34,16,20,20,13]],
   ...(typeof lembarProposal==='function'?[lembarProposal(pro,nm)]:[]),
-  ...(typeof lembarAgenda==='function'?[lembarAgenda(agd,nm),lembarJanji(jtm,nm)]:[]),
+  ...(typeof lembarAgenda==='function'?[lembarAgenda(agd,nm),lembarJanji(jtm,nm),lembarPerjalanan(pjl)]:[]),
   ['Perlu diperiksa',pr,[34,22,26,26,16,18,16]]
  ],'Database_Lengkap_RASA_'+hariIni())})};
 const tombolSemua=()=>`<button class="btn y" style="margin:0 0 12px" onclick="xlsSemua()">📊 Unduh database lengkap (Excel)</button>`;

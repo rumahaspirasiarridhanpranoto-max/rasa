@@ -873,7 +873,7 @@ function navA(){const it=[['home','chart','Dasbor'],['laporan','list','Laporan']
  return `<div class="nav">${it.map(([k,i,n])=>`<button class="${TAB===k||(k==='agenda'&&['janji','proposal'].includes(TAB))?'on':''}" onclick="go('${k}')">${ic(i,22)}${n}</button>`).join('')}</div>`}
 async function admin(){
  if(TAB==='laporan')return aLaporan();if(TAB==='proposal')return aProposal();if(TAB==='agenda')return aAgenda();if(TAB==='janji')return aJanji();if(TAB==='orang'||TAB==='warga')return aOrang();if(TAB==='ambulans')return aAmbulans();if(TAB==='akun')return vAkun();
- const [ls,wt,rs,ps,am,ak,pro,agh,jts]=await Promise.all([API.semua(),API.warga('menunggu'),API.daftarReset().catch(()=>[]),API.daftarPerubahan().catch(()=>[]),API.ambSemua().catch(()=>[]),isMaster()?API.daftarAkses().catch(()=>[]):[],APIP.semua().catch(()=>[]),APIA.rentang(keISO(hariIniW()),keISO(tambahHari(hariIniW(),1))).catch(()=>[]),APIJ.semua().catch(()=>[])]);const c=f=>ls.filter(f).length;const prm=pro.filter(p=>['diterima','ditinjau'].includes(p.status)&&p.prioritas!=='ditahan');
+ const [ls,wt,rs,ps,am,ak,pro,agh,jts]=await Promise.all([API.semua(),API.warga('menunggu'),API.daftarReset().catch(()=>[]),API.daftarPerubahan().catch(()=>[]),API.ambSemua().catch(()=>[]),isMaster()?API.daftarAkses().catch(()=>[]):[],APIP.semua().catch(()=>[]),APIA.rentang(keISO(tambahHari(hariIniW(),-14)),keISO(tambahHari(hariIniW(),1))).then(l=>l.filter(x=>diHari(x,hariIniW()))).catch(()=>[]),APIJ.semua().catch(()=>[])]);const c=f=>ls.filter(f).length;const prm=pro.filter(p=>['diterima','ditinjau'].includes(p.status)&&p.prioritas!=='ditahan');
  const wv=wt.filter(u=>u.terbuka!==false);
  const per=['dukcapil','lampu','lingkungan','bansos','pelayanan'].map(k=>[k,ls.filter(l=>katKey(l.kategori)===k).length]);const mx=Math.max(1,...per.map(x=>x[1]));
  const now=new Date().toLocaleDateString('id-ID',{month:'long',year:'numeric'});const amb=am.filter(a=>['menunggu','ditinjau'].includes(a.status));
@@ -1264,8 +1264,8 @@ function vNews(){
 (async()=>{try{await API.init();await API.pengaturan();ME=await API.me()}catch(e){console.error(e);if(!DEMO){render('<div class="w"><div class="card" style="text-align:center"><b>Tidak ada koneksi internet</b><p class="muted">Periksa data/WiFi lalu coba lagi.</p><button class="btn" onclick="location.reload()">Coba lagi</button></div></div>');return}}
  await pushCek();await home();bukaTujuan();if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{})})();
 </script>
-<script src="cetak.js?v=23"></script>
-<script src="proposal.js?v=23"></script>
-<script src="agenda.js?v=24"></script>
+<script src="cetak.js?v=25"></script>
+<script src="proposal.js?v=25"></script>
+<script src="agenda.js?v=25"></script>
 </body>
 </html>
