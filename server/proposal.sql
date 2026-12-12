@@ -48,8 +48,8 @@ alter table public.csr_anggaran enable row level security;
 drop policy if exists pr_select on public.proposal;
 drop policy if exists pr_insert on public.proposal;
 create policy pr_select on public.proposal for select using (pengaju_id = auth.uid() or public.is_tim());
-create policy pr_insert on public.proposal for insert with check (
-  pengaju_id = auth.uid() and exists(select 1 from public.profiles p where p.id = auth.uid() and p.status = 'aktif'));
+-- Khusus admin & master: proposal hanya diterima lewat Rumah Aspirasi, tidak dibuka untuk warga
+create policy pr_insert on public.proposal for insert with check (pengaju_id = auth.uid() and public.is_tim());
 -- tidak ada kebijakan update/delete: perubahan status hanya lewat fungsi proposal_ubah
 drop policy if exists csr_baca on public.csr_anggaran;
 drop policy if exists csr_master on public.csr_anggaran;

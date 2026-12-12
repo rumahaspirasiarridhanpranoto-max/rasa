@@ -48,7 +48,7 @@ const APIP={
 const terpakai=ps=>ps.filter(p=>['disetujui','sebagian','selesai'].includes(p.status)&&blnIniP(p.diputus_at)).reduce((a,p)=>a+(+p.nominal_setuju||0),0);
 
 /* ---------- Warga: menu proposal ---------- */
-async function vProposal(){let ps=[];try{ps=await APIP.saya()}catch(e){toast(e.message)}
+async function vProposal(){if(!isTim()){TAB='home';STACK=[];return home()}let ps=[];try{ps=await APIP.saya()}catch(e){toast(e.message)}
  render(bar('Proposal & undangan','Ajukan ke Rumah Aspirasi')+`<div class="w">
  <div class="note"><b>Cara kami memilih:</b> kegiatan yang bermanfaat bagi <b>banyak orang</b> di <b>Kecamatan Binjai Kota</b> didahulukan. Di luar itu masuk antrean. Bantuan berasal dari dana CSR pribadi (bukan dana pemerintah) dan terbatas setiap bulan, jadi <b>tidak semua proposal dapat dibantu</b>.</div>
  <h3 class="sec">Ajukan baru</h3><div class="g2">${Object.entries(PJ).map(([k,v])=>`<div class="tile" onclick="push(()=>vProposalBaru('${k}'))"><div class="ic" style="background:${v.c}">${ic(v.i)}</div><b>${v.n}</b><span>${v.s}</span></div>`).join('')}</div>
@@ -57,12 +57,12 @@ async function vProposal(){let ps=[];try{ps=await APIP.saya()}catch(e){toast(e.m
 
 let PB={},PBERKAS=[];
 function simpanPB(){['lembaga','judul','isi','penerima','alamat','tgl_acara','waktu_acara','nominal','barang','papan_ucapan','kontak_nama','kontak_hp'].forEach(k=>{const e=$('#p_'+k);if(e)PB[k]=e.value})}
-function vProposalBaru(j,segar){const v=PJ[j],tim=isTim();
+function vProposalBaru(j,segar){if(!isTim())return toast('Menu proposal khusus admin Rumah Aspirasi');const v=PJ[j],tim=true;
  if(!segar||PB._j!==j){PB={_j:j,manfaat:j==='papan_bunga'?'pribadi':'umum',kecamatan:ME.kecamatan||'',kelurahan:ME.kelurahan||'',alamat:'',kontak_hp:tim?'':ME.hp};PBERKAS=[]}
  const kecs=[...Object.keys(KEC),'Luar Kota Binjai'],kels=KEC[PB.kecamatan]||[];
  const luar=PB.kecamatan&&PB.kecamatan!=='Binjai Kota',h=sisaHari(PB.tgl_acara),mepet=v.h&&h!=null&&h<v.h;
  render(bar(v.n,'Formulir pengajuan')+`<div class="w">
- ${tim?`<div class="info">${ic('info',18)}<span>Anda menginput <b>berkas fisik / tamu yang datang langsung</b>. Isi nama & nomor HP pengaju agar bisa dikabari lewat WhatsApp.</span></div>`:''}
+ ${tim?`<div class="info">${ic('info',18)}<span>Proposal hanya diterima lewat admin: berkas yang diserahkan ke Rumah Aspirasi atau langsung ke Bapak. Isi nama & nomor HP pengaju agar bisa dikabari lewat WhatsApp.</span></div>`:''}
  ${tim?`<div class="card"><b>Kategori</b><div class="chips" style="margin-top:10px">${Object.entries(PJ).map(([k,x])=>`<span class="chip ${k===j?'on':''}" onclick="simpanPB();PB._j='${k}';vProposalBaru('${k}',1)">${x.n.split(' /')[0]}</span>`).join('')}</div></div>`:''}
  <div class="card"><b>Pengaju</b>
  <label class="lbl">${j==='papan_bunga'?'Nama keluarga / lembaga':'Nama lembaga / panitia'}</label><input id="p_lembaga" value="${esc(PB.lembaga||'')}" placeholder="${j==='papan_bunga'?'Contoh: Keluarga Bpk. Ahmad':'Contoh: Panitia HUT RI Lingk. IV Berngam'}">
@@ -126,7 +126,7 @@ async function aProposal(){let ps=[],ang=0;try{[ps,ang]=await Promise.all([APIP.
  render(`<div class="adm"><h1>Proposal & undangan</h1><small>${buka.length} menunggu · ${ps.filter(p=>p.status==='ditahan').length} ditahan</small></div><div class="w">
  <div class="card"><div class="li" style="cursor:default"><div><p class="k">Dana CSR · ${bln}</p>${ang?`<h3 style="color:${sisa<=0?'var(--r)':'var(--g)'}">Sisa ${rp(Math.max(sisa,0))}</h3><p>Terpakai ${rp(pk)} dari ${rp(ang)}</p>`:`<h3>Belum ada batas</h3><p>Terpakai ${rp(pk)} bulan ini</p>`}</div>${isMaster()?`<button class="btn o s" style="width:auto;margin:0;padding:8px 12px" onclick="push(vCsr)">Atur</button>`:''}</div>
  ${ang?`<div class="bars" style="margin-top:8px"><div class="r" style="cursor:default"><div class="t" style="flex:1"><i style="width:${Math.min(100,pk/ang*100)}%;background:${sisa<=0?'var(--r)':'var(--g)'}"></i></div></div></div>${sisa<=0?'<p class="muted" style="margin-top:6px">Dana bulan ini habis. Proposal dana yang masih masuk bisa ditolak dengan alasan dana CSR habis.</p>':''}`:''}</div>
- <div class="row" style="margin:0 0 12px"><button class="btn y s" style="margin:0" onclick="push(()=>vProposalBaru('dana'))">+ Input berkas fisik</button>${isMaster()?`<button class="btn o s" style="margin:0" onclick="push(vCetakProposal)">🖨️ Cetak rekap</button>`:''}</div>
+ <div class="row" style="margin:0 0 12px"><button class="btn y s" style="margin:0" onclick="push(()=>vProposalBaru('dana'))">+ Input proposal</button>${isMaster()?`<button class="btn o s" style="margin:0" onclick="push(vCetakProposal)">🖨️ Cetak rekap</button>`:''}</div>
  <div class="chips" style="margin-bottom:8px">${[['utama','⭐ Prioritas'],['biasa','Biasa'],['ditahan','Ditahan'],['putus','Sudah diputus']].map(([k,n])=>`<span class="chip ${FPR===k?'on':''}" onclick="FPR='${k}';aProposal()">${n} (${cnt(k)})</span>`).join('')}</div>
  <div class="chips" style="margin-bottom:12px">${[['semua','Semua kategori'],...Object.entries(PJ).map(([k,v])=>[k,v.n.split(' /')[0]])].map(([k,n])=>`<span class="chip ${FPJ===k?'on':''}" onclick="FPJ='${k}';aProposal()">${n}</span>`).join('')}</div>
  ${FPR==='ditahan'?'<div class="note">Lokasi di luar Kecamatan Binjai Kota atau sengaja ditahan. Buka bila ada sisa waktu/dana.</div>':''}
