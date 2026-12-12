@@ -293,17 +293,18 @@ function vJanjiTolak(st){render(bar(st==='ditolak'?'Tolak janji temu':'Batalkan 
 
 /* ---------- BUKTI SERAH TERIMA PROPOSAL ---------- */
 let SR={};
-function vSerah(){const p=PCUR,dana=['dana','pembangunan'].includes(p.jenis),un=p.jenis==='undangan';
+function vSerah(){const p=PCUR,dana=['dana','pembangunan'].includes(p.jenis),un=p.jenis==='undangan',pb=p.jenis==='papan_bunga';
  SR={foto:[],ttd:null,penerima:p.kontak_nama||'',jabatan:'',nominal:p.nominal_setuju||'',barang:'',tgl:hariIniW(),catatan:'',wakil:''};
  render(bar(un?'Catat kehadiran':p.jenis==='papan_bunga'?'Bukti papan bunga':'Bukti serah terima',p.kode+' · '+esc(p.lembaga))+`<div class="w">
  ${dana?`<div class="card"><b>Penerima</b><label class="lbl">Nama penerima</label><input id="sr_penerima" value="${esc(SR.penerima)}"><label class="lbl">Jabatan / hubungan</label><input id="sr_jabatan" placeholder="Contoh: Ketua panitia"><label class="lbl">Nominal yang diserahkan (Rp)</label><input id="sr_nominal" inputmode="numeric" oninput="fmtRp(this)" value="${SR.nominal?Number(SR.nominal).toLocaleString('id-ID'):''}">${p.jenis==='pembangunan'?`<label class="lbl">Atau barang yang diserahkan</label><textarea id="sr_barang"></textarea>`:''}</div>`:''}
+ ${pb?`<div class="card"><b>Papan bunga</b><label class="lbl">Diterima oleh</label><input id="sr_penerima" value="${esc(p.kontak_nama||p.lembaga||'')}" placeholder="Nama keluarga / panitia yang menerima"><label class="lbl">Hubungan / jabatan</label><input id="sr_jabatan" placeholder="Contoh: Keluarga mempelai"><label class="lbl">Tulisan di papan</label><textarea id="sr_ucapan">${esc(p.papan_ucapan||'')}</textarea><label class="lbl">Nilai papan bunga (Rp, opsional)</label><input id="sr_nominal" inputmode="numeric" oninput="fmtRp(this)" placeholder="Untuk catatan dana CSR"></div>`:''}
  ${un?`<div class="card"><b>Yang hadir</b><div class="chips" style="margin-top:10px"><span class="chip on" onclick="pilih(this);SR.wakil=''">Bapak hadir langsung</span><span class="chip" onclick="pilih(this);SR.wakil='x'">Diwakilkan</span></div><label class="lbl">Bila diwakilkan, oleh siapa</label><input id="sr_wakilnama"></div>`:''}
  <div class="card"><label class="lbl" style="margin-top:0">Tanggal</label><input id="sr_tgl" type="date" value="${SR.tgl}"></div>
  <div class="card"><b>Foto ${dana?'penyerahan':un?'kegiatan':'papan bunga terpasang'}</b> <span class="pill ditolak">Wajib</span><div id="sr_f"></div><button class="btn o s" onclick="tambahFotoSr()">${ic('cam',16)} Tambah foto</button></div>
- ${dana?`<div class="card"><b>Tanda tangan penerima</b> <span class="pill ditolak">Wajib</span><p class="muted">Minta penerima tanda tangan di kotak ini dengan jari.</p>
+ ${dana||pb?`<div class="card"><b>Tanda tangan penerima</b> ${dana?'<span class="pill ditolak">Wajib</span>':'<span class="muted">(opsional)</span>'}<p class="muted">Minta penerima tanda tangan di kotak ini dengan jari.</p>
   <canvas id="sr_ttd" width="900" height="360" style="width:100%;height:170px;border:1.5px dashed #b9c2da;border-radius:12px;background:#fff;touch-action:none;margin-top:8px"></canvas><button class="btn o s" onclick="ttdHapus()">Ulangi tanda tangan</button></div>`:''}
  <div class="card"><label class="lbl" style="margin-top:0">Catatan</label><textarea id="sr_catatan" placeholder="${un?'Isi sambutan, kesan, tindak lanjut':'Catatan penyerahan (opsional)'}"></textarea></div>
- <button class="btn g" onclick="simpanSerah()">Simpan bukti</button></div>`);gambarSr();if(dana)ttdSiap()}
+ <button class="btn g" onclick="simpanSerah()">Simpan bukti</button></div>`);gambarSr();if(dana||pb)ttdSiap()}
 function gambarSr(){const e=$('#sr_f');if(e)e.innerHTML=SR.foto.length?`<div class="g2" style="margin:10px 0">${SR.foto.map((f,i)=>`<div style="position:relative"><img src="${f}" style="width:100%;border-radius:10px;aspect-ratio:4/3;object-fit:cover"><button onclick="SR.foto.splice(${i},1);gambarSr()" style="position:absolute;top:6px;right:6px;background:#000a;color:#fff;border:0;border-radius:99px;width:26px;height:26px">×</button></div>`).join('')}</div>`:'<p class="muted" style="margin:6px 0">Belum ada foto.</p>'}
 function tambahFotoSr(){const i=document.createElement('input');i.type='file';i.accept='image/*';i.multiple=true;i.onchange=async()=>{for(const f of [...i.files].slice(0,6-SR.foto.length)){try{SR.foto.push(await kecilkan(f,1600,.8))}catch(e){}}gambarSr()};i.click()}
 let TTD_ADA=false;
@@ -312,30 +313,32 @@ function ttdSiap(){const c=$('#sr_ttd'),x=c.getContext('2d');TTD_ADA=false;x.lin
  c.onpointerdown=e=>{on=true;c.setPointerCapture(e.pointerId);const [a,b]=pt(e);x.beginPath();x.moveTo(a,b)};
  c.onpointermove=e=>{if(!on)return;const [a,b]=pt(e);x.lineTo(a,b);x.stroke();TTD_ADA=true};c.onpointerup=c.onpointercancel=()=>on=false}
 function ttdHapus(){const c=$('#sr_ttd');c.getContext('2d').clearRect(0,0,c.width,c.height);TTD_ADA=false}
-async function simpanSerah(){const p=PCUR,dana=['dana','pembangunan'].includes(p.jenis),un=p.jenis==='undangan',v=k=>($('#sr_'+k)?.value||'').trim();
- if(!SR.foto.length)return toast('Tambahkan minimal 1 foto');if(dana&&!v('penerima'))return toast('Isi nama penerima');if(dana&&!TTD_ADA)return toast('Minta penerima tanda tangan dulu');
+async function simpanSerah(){const p=PCUR,dana=['dana','pembangunan'].includes(p.jenis),un=p.jenis==='undangan',pb=p.jenis==='papan_bunga',v=k=>($('#sr_'+k)?.value||'').trim();
+ if(!SR.foto.length)return toast('Tambahkan minimal 1 foto');if((dana||pb)&&!v('penerima'))return toast('Isi nama penerima');if(dana&&!TTD_ADA)return toast('Minta penerima tanda tangan dulu');
  const b=event.target;b.disabled=true;b.textContent='Mengunggah…';
  try{const up=async(blob,ext,type)=>{const pth=`${ME.id}/serah/${Date.now()}_${Math.random().toString(36).slice(2,6)}.${ext}`;if(DEMO)return pth;const {error}=await sb.storage.from('foto').upload(pth,blob,{contentType:type});if(error)throw Error('Gagal mengunggah: '+error.message);return pth};
   const foto=[];for(const f of SR.foto)foto.push(await up(dataURLtoBlob(f),'jpg','image/jpeg'));
-  const ttd=dana?await up(dataURLtoBlob($('#sr_ttd').toDataURL('image/png')),'png','image/png'):null;
-  const s={foto,ttd,tanggal:v('tgl'),catatan:v('catatan')||null,...(dana?{penerima:v('penerima'),jabatan:v('jabatan')||null,nominal:angkaRp(v('nominal')),barang:v('barang')||null}:{}),...(un?{wakil:SR.wakil?v('wakilnama')||'Tim Rumah Aspirasi':null}:{})};
+  const ttd=dana||(pb&&TTD_ADA)?await up(dataURLtoBlob($('#sr_ttd').toDataURL('image/png')),'png','image/png'):null;
+  const s={foto,ttd,tanggal:v('tgl'),catatan:v('catatan')||null,...(dana?{penerima:v('penerima'),jabatan:v('jabatan')||null,nominal:angkaRp(v('nominal')),barang:v('barang')||null}:{}),...(un?{wakil:SR.wakil?v('wakilnama')||'Tim Rumah Aspirasi':null}:{}),...(pb?{penerima:v('penerima'),jabatan:v('jabatan')||null,ucapan:v('ucapan')||null,nominal:angkaRp(v('nominal'))}:{})};
   if(DEMO){const ls=LS.get('proposal',[]),x=ls.find(q=>q.id==p.id);x.serah=s;x.status='selesai';x.riwayat.push({status:'selesai',catatan:'Bukti tersimpan',t:nowISO()});LS.set('proposal',ls)}
   else{const {error}=await sb.rpc('proposal_serah',{p_id:p.id,p_serah:s});if(error)throw Error(errA(error))}
   toast('Bukti tersimpan');STACK.pop();STACK.pop();push(()=>vProposalAdmin(p.id))}catch(e){toast(errA(e));b.disabled=false;b.textContent='Simpan bukti'}}
 async function urlSerah(s){if(!s)return {};const ps=[...(s.foto||[]),...(s.ttd?[s.ttd]:[])];if(DEMO||!ps.length)return {};const {data}=await sb.storage.from('foto').createSignedUrls(ps,3600);const m={};(data||[]).forEach(x=>m[x.path]=x.signedUrl);return m}
-function kartuSerah(p,m){const s=p.serah;if(!s)return '';const dana=['dana','pembangunan'].includes(p.jenis);
+function kartuSerah(p,m){const s=p.serah;if(!s)return '';const dana=['dana','pembangunan'].includes(p.jenis),pb=p.jenis==='papan_bunga';
  return `<div class="card"><b>${dana?'Bukti serah terima':p.jenis==='undangan'?'Catatan kehadiran':'Bukti papan bunga'}</b>
  ${dana?`<p style="margin-top:6px">Diterima oleh <b>${esc(s.penerima||'')}</b>${s.jabatan?' ('+esc(s.jabatan)+')':''}</p>${s.nominal?`<p>Nominal: <b>${rp(s.nominal)}</b></p>`:''}${s.barang?`<p>Barang: ${esc(s.barang)}</p>`:''}`:''}
+ ${pb?`${s.penerima?`<p style="margin-top:6px">Diterima oleh <b>${esc(s.penerima)}</b>${s.jabatan?' ('+esc(s.jabatan)+')':''}</p>`:''}${s.ucapan||p.papan_ucapan?`<p>Tulisan: “${esc(s.ucapan||p.papan_ucapan)}”</p>`:''}${s.nominal?`<p>Nilai: <b>${rp(s.nominal)}</b></p>`:''}`:''}
  ${p.jenis==='undangan'?`<p style="margin-top:6px">${s.wakil?'Diwakilkan oleh <b>'+esc(s.wakil)+'</b>':'Bapak hadir langsung'}</p>`:''}
  <p class="muted">${s.tanggal?tglA(s.tanggal):''}</p>${s.catatan?`<p style="margin-top:6px">${esc(s.catatan)}</p>`:''}
  ${(s.foto||[]).length?`<div class="g2" style="margin-top:10px">${s.foto.map(f=>m[f]?`<a href="${m[f]}" target="_blank"><img src="${m[f]}" style="width:100%;border-radius:10px;aspect-ratio:4/3;object-fit:cover"></a>`:'').join('')}</div>`:''}
  ${s.ttd&&m[s.ttd]?`<p class="muted" style="margin-top:8px">Tanda tangan penerima:</p><img src="${m[s.ttd]}" style="width:60%;max-width:260px;background:#fff;border:1px solid #e3e7f0;border-radius:8px">`:''}
- ${dana?`<button class="btn o s" style="margin-top:10px" onclick="cetakTandaTerima()">🖨️ Cetak tanda terima</button>`:''}</div>`}
-function cetakTandaTerima(){return kerja(async()=>{const p=PCUR,s=p.serah,m=await urlSerah(s);const d=await pdfBaru('Tanda Terima Bantuan',p.kode+' · Rumah Aspirasi Arridhan Pranoto',false);
- para(d,'Telah diterima bantuan dari Rumah Aspirasi Arridhan Pranoto (dana CSR, bukan dana pemerintah) dengan rincian:');
- tabel(d,{head:[['Keterangan','']],body:[['Lembaga',p.lembaga],['Kegiatan',p.judul],['Lokasi',[p.alamat,p.kelurahan,p.kecamatan].filter(Boolean).join(', ')],['Bentuk bantuan',s.nominal?rp(s.nominal):(s.barang||PJ[p.jenis].n)],['Tanggal diterima',s.tanggal?tglA(s.tanggal):'-'],['Diterima oleh',(s.penerima||'')+(s.jabatan?' ('+s.jabatan+')':'')]]});d._y=(d.lastAutoTable?.finalY||d._y)+8;
- if(s.ttd&&m[s.ttd]){const g=await gambar(m[s.ttd]);if(g){perlu(d,40);para(d,'Tanda tangan penerima,');d.addImage(g,'PNG',15,d._y,60,24);d._y+=26;para(d,s.penerima||'',{b:1})}}
- const fs=(s.foto||[]).map(f=>m[f]).filter(Boolean).slice(0,2);if(fs.length){d._y+=4;perlu(d,70);para(d,'Dokumentasi penyerahan:');let x=15;for(const u of fs){const g=await gambar(u);if(g){d.addImage(g,'JPEG',x,d._y,85,60);x+=90}}d._y+=64}
+ ${dana||pb?`<button class="btn o s" style="margin-top:10px" onclick="cetakTandaTerima()">🖨️ Cetak tanda terima</button>`:''}</div>`}
+function cetakTandaTerima(){return kerja(async()=>{const p=PCUR,s=p.serah,m=await urlSerah(s);const pb=p.jenis==='papan_bunga',d=await pdfBaru(pb?'Tanda Terima Papan Bunga':'Tanda Terima Bantuan',p.kode+' · Rumah Aspirasi Arridhan Pranoto',false);
+ para(d,pb?'Telah diterima kiriman papan bunga dari Bapak Arridhan Pranoto melalui Rumah Aspirasi Arridhan Pranoto (dana CSR, bukan dana pemerintah) dengan rincian:':'Telah diterima bantuan dari Rumah Aspirasi Arridhan Pranoto (dana CSR, bukan dana pemerintah) dengan rincian:');
+ const bentuk=pb?'Papan bunga'+(s.nominal?' senilai '+rp(s.nominal):''):(s.nominal?rp(s.nominal):(s.barang||PJ[p.jenis].n));
+ tabel(d,{head:[['Keterangan','']],body:[[pb?'Penerima':'Lembaga',p.lembaga],[pb?'Acara':'Kegiatan',p.judul],['Lokasi',[p.alamat,p.kelurahan,p.kecamatan].filter(Boolean).join(', ')],['Bentuk bantuan',bentuk],...(pb&&(s.ucapan||p.papan_ucapan)?[['Tulisan di papan',s.ucapan||p.papan_ucapan]]:[]),['Tanggal diterima',s.tanggal?tglA(s.tanggal):'-'],['Diterima oleh',(s.penerima||'-')+(s.jabatan?' ('+s.jabatan+')':'')]]});d._y=(d.lastAutoTable?.finalY||d._y)+8;
+ if(s.ttd&&m[s.ttd]){const g=await gambar(m[s.ttd]);if(g){perlu(d,40);para(d,'Tanda tangan penerima,');const w=60,h=Math.min(30,w*g.h/g.w);d.addImage(g.d,'JPEG',15,d._y,w,h);d._y+=h+2;para(d,s.penerima||'',{b:1})}}else{perlu(d,40);para(d,'Tanda tangan penerima,');d._y+=22;para(d,'( '+(s.penerima||'....................')+' )',{b:1})}
+ const fs=(s.foto||[]).map(f=>m[f]).filter(Boolean).slice(0,2);if(fs.length){d._y+=4;perlu(d,80);para(d,pb?'Dokumentasi papan bunga:':'Dokumentasi penyerahan:');let x=15,hm=0;for(const u of fs){const g=await gambar(u);if(g){const w=85,h=Math.min(70,w*g.h/g.w);d.addImage(g.d,'JPEG',x,d._y,w,h);x+=90;hm=Math.max(hm,h)}}d._y+=hm+4}
  kaki(d,'RASA · Rumah Aspirasi Arridhan Pranoto');siap(d.output('blob'),`Tanda_Terima_${p.kode}.pdf`)})}
 
 /* Lembar Excel untuk database lengkap master */
