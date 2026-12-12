@@ -711,14 +711,15 @@ function vDaftar(jenis){KTP=null;DOM=null;OCR=null;OCR_ID++;OCR_PD=jenis==='pend
  <label class="lbl">Alamat ${pd?'tempat tinggal di Binjai (kos/kontrak/numpang)':'(jalan, gang, nomor rumah)'}</label><input id="al"></div>
  <div class="card"><b>Buat PIN</b><p class="muted">6 angka, dipakai setiap masuk. Jangan beri tahu siapa pun.</p>
  <div class="row"><div><label class="lbl">PIN</label><input id="pin" class="pin" type="password" inputmode="numeric" maxlength="6"></div><div><label class="lbl">Ulangi PIN</label><input id="pin2" class="pin" type="password" inputmode="numeric" maxlength="6"></div></div></div>
- ${pd?'':`<div class="card"><b>Ingin ikut membantu?</b> <span class="muted">(opsional)</span><label class="chk"><input type="checkbox" id="mr"><span>Saya bersedia menjadi <b>relawan</b> Rumah Aspirasi</span></label><label class="chk"><input type="checkbox" id="ms"><span>Saya bisa menjadi <b>sopir ambulans</b> bila dibutuhkan</span></label><p class="muted" style="margin-top:8px">Tim akan menghubungi Anda. Anda tetap terdaftar sebagai warga sampai disetujui.</p></div>`}
+ ${pd?'':`<div class="card"><b>Dibantu mendaftar oleh relawan?</b> <span class="muted">(opsional)</span><label class="lbl">No. HP relawan yang membantu</label><input id="rhp" inputmode="tel" placeholder="Kosongkan bila daftar sendiri"></div>
+ <div class="card"><b>Ingin ikut membantu?</b> <span class="muted">(opsional)</span><label class="chk"><input type="checkbox" id="mr"><span>Saya bersedia menjadi <b>relawan</b> Rumah Aspirasi</span></label><label class="chk"><input type="checkbox" id="ms"><span>Saya bisa menjadi <b>sopir ambulans</b> bila dibutuhkan</span></label><p class="muted" style="margin-top:8px">Tim akan menghubungi Anda. Anda tetap terdaftar sebagai warga sampai disetujui.</p></div>`}
  <label class="chk"><input type="checkbox" id="ok1"><span>Data saya benar, boleh dipakai untuk verifikasi, dan saya mematuhi <a href="#" onclick="push(vAturan);return false">aturan & sanksi</a>.</span></label>
  <label class="chk"><input type="checkbox" id="ok2"><span>Saya memahami layanan ini adalah inisiatif Anggota DPRD, bukan layanan resmi pemerintah, dan tidak semua masalah dapat langsung selesai.</span></label>
  <button class="btn" onclick="doDaftar('${jenis}')">Daftar</button></div>`);isiKel()}
 async function ambilDom(){const f=await pilihFoto();if(!f)return;DOM=f;$('#domv').innerHTML=`<img src="${f}" alt="Domisili">`}
 async function doDaftar(jenis){const pd=jenis==='pendatang';
  const minat=[$('#mr')&&$('#mr').checked?'relawan':'',$('#ms')&&$('#ms').checked?'sopir':''].filter(Boolean).join(',')||null;
- const p={nama:$('#nm').value.trim(),nik:$('#nik').value.replace(/\D/g,''),no_kk:$('#kk').value.replace(/\D/g,'')||null,hp:$('#hp').value.replace(/\D/g,''),kecamatan:$('#kec').value,kelurahan:$('#kel').value,alamat:$('#al').value.trim(),warga_binjai:!pd,jenis_warga:jenis,minat_peran:minat},pin=$('#pin').value.trim();
+ const p={nama:$('#nm').value.trim(),nik:$('#nik').value.replace(/\D/g,''),no_kk:$('#kk').value.replace(/\D/g,'')||null,hp:$('#hp').value.replace(/\D/g,''),kecamatan:$('#kec').value,kelurahan:$('#kel').value,alamat:$('#al').value.trim(),warga_binjai:!pd,jenis_warga:jenis,minat_peran:minat,pendaftar_hp:($('#rhp')?$('#rhp').value.replace(/\D/g,''):'')||null},pin=$('#pin').value.trim();
  if(!p.nama)return toast('Isi nama sesuai KTP');if(!/^\d{16}$/.test(p.nik))return toast('NIK harus 16 angka');
  if(!pd&&!/^\d{16}$/.test(p.no_kk||''))return toast('Nomor KK harus 16 angka');if(pd&&p.no_kk&&!/^\d{16}$/.test(p.no_kk))return toast('Nomor KK harus 16 angka atau dikosongkan');
  if(!/^08\d{8,12}$/.test(p.hp))return toast('Nomor WhatsApp harus diawali 08');
@@ -826,9 +827,10 @@ async function kirim(b,r){b.disabled=true;b.textContent='Mengirim…';
 async function vStatus(id){if(isStaf()){const d=await API.detail(id);if(!isTim()&&d.l.pelapor_id===ME.id&&!d.l.langsung)return vStatusWarga(id);return vAdminDetail(d.l,d.log,d.cat)}return vStatusWarga(id)}
 
 /* ---------- Akun ---------- */
-function vAkun(){const lv=NAMA_PERAN[ME.role]||'Warga Rumah Aspirasi';const w=ME.role==='warga';
+function vAkun(){setTimeout(isiMisi,0);const lv=NAMA_PERAN[ME.role]||'Warga Rumah Aspirasi';const w=ME.role==='warga';
  render(`<div class="hdr">${brand()}</div><div class="w"><div class="card"><h3>${esc(ME.nama)}</h3><p class="muted">${esc(ME.hp)}${ME.nik?' · NIK '+esc(ME.nik.slice(0,6))+'••••••'+esc(ME.nik.slice(-4)):''}</p>${ME.no_kk?`<p style="margin-top:6px">${kkTag(ME.no_kk)}</p>`:''}<p class="muted">${esc(ME.alamat||'')}${ME.kelurahan?', '+esc(ME.kelurahan):''}${ME.kecamatan?', '+esc(ME.kecamatan):''}</p>
- <p style="margin-top:10px"><span class="pill aktif">✓ Terverifikasi</span> <span class="pill">${lv}</span>${ME.jenis_warga==='pendatang'?' <span class="pill menunggu">Pendatang</span>':''}</p></div>
+ <p style="margin-top:10px"><span class="pill">${{warga:'Warga RASA',relawan:'Relawan RASA',admin:'Admin RASA',master:'Master RASA',sopir:'Sopir RASA'}[ME.role]||'Warga RASA'}</span>${['relawan','admin'].includes(ME.role)?' <span id="lencana" class="pill">…</span>':''}${ME.jenis_warga==='pendatang'?' <span class="pill menunggu">Pendatang</span>':''}</p></div>
+ ${['relawan','admin'].includes(ME.role)?'<div id="misi"></div>':''}
  ${isMaster()?`<button class="btn y" onclick="push(vPengaturan)">⚙️ Pengaturan aplikasi</button>`:''}
  ${isTim()?`<div class="card"><div class="tog"><div><b>Mode sopir</b><p class="muted">Jadi sopir ambulans bila tidak ada yang bisa ditugaskan</p></div><label class="sw"><input type="checkbox" ${ME.mode_sopir?'checked':''} onchange="gantiModeSopir(this.checked)"><i></i></label></div></div>`:''}
  ${w&&ME.jenis_warga!=='pendatang'?`<div class="card"><b>Ingin ikut membantu?</b><label class="chk"><input type="checkbox" id="mr" ${String(ME.minat_peran||'').includes('relawan')?'checked':''} onchange="simpanMinat()"><span>Saya bersedia menjadi <b>relawan</b></span></label><label class="chk"><input type="checkbox" id="ms" ${String(ME.minat_peran||'').includes('sopir')?'checked':''} onchange="simpanMinat()"><span>Saya bisa menjadi <b>sopir ambulans</b> dadakan</span></label></div>`:''}
@@ -849,6 +851,8 @@ const navKu=()=>isTim()&&!ME.mode_sopir?navA():ME.role==='relawan'?navR():(ME.ro
 
 /* ---------- Pengaturan (master) ---------- */
 let PDRAFT=null;
+async function simpanMisi(){const v=(r,k)=>Math.max(1,+$('#ms_'+r+'_'+k).value||1),m={relawan:{bantu:v('relawan','bantu'),daftar:v('relawan','daftar')},admin:{periksa:v('admin','periksa'),dokumen:v('admin','dokumen')}};
+ try{if(!DEMO){const {error}=await sb.from('pengaturan').upsert({kunci:'misi',nilai:m,diubah:new Date().toISOString(),oleh:ME.id});if(error)throw Error(errMsg(error))}PENG.misi=m;toast('Target misi tersimpan')}catch(e){toast(e.message)}}
 function vPengaturan(){if(!isMaster())return pop();PDRAFT=PDRAFT||JSON.parse(JSON.stringify({akses_kelompok:Object.fromEntries(KELOMPOK.map(([g])=>[g,Object.fromEntries(KEL_FITUR.map(([k])=>[k,aksesG(g,k)]))])),fitur:PENG.fitur,perawatan:PENG.perawatan,segera:PENG.segera||[],admin_verifikasi:PENG.admin_verifikasi!==false}));const d=PDRAFT;
  const seg=(k)=>`<div class="seg">${[['aktif','Aktif','a'],['segera','Segera hadir','s'],['mati','Mati','m']].map(([v,n,c])=>`<span class="${(d.fitur[k]||'aktif')===v?'on '+c:''}" onclick="PDRAFT.fitur['${k}']='${v}';vPengaturan()">${n}</span>`).join('')}</div>`;
  render(bar('Pengaturan aplikasi','Khusus master')+`<div class="w">
@@ -866,6 +870,9 @@ function vPengaturan(){if(!isMaster())return pop();PDRAFT=PDRAFT||JSON.parse(JSO
  ${d.segera.map((s,i)=>`<div class="up"><div class="nm">${esc(s.judul)}<small>${esc(s.ket||'')}</small></div><button class="btn r s" style="width:auto;margin:0;padding:8px 12px" onclick="PDRAFT.segera.splice(${i},1);vPengaturan()">Hapus</button></div>`).join('')||'<p class="muted" style="margin-top:6px">Belum ada.</p>'}
  <label class="lbl">Judul</label><input id="sj" placeholder="Contoh: Beasiswa pelajar Binjai"><label class="lbl">Keterangan (opsional)</label><input id="sk" placeholder="Contoh: Dibuka Januari 2027">
  <button class="btn o s" onclick="tambahSegera()">+ Tambah pengumuman</button></div>
+ <div class="card"><b>🎓 Target misi pelatihan</b><p class="muted">Relawan & admin mendapat lencana "Lulus pelatihan" setelah mencapai target ini.</p>
+ ${(()=>{const m=PENG.misi||{relawan:{bantu:10,daftar:15},admin:{periksa:20,dokumen:10}};return [['relawan','bantu','Relawan: membantu warga'],['relawan','daftar','Relawan: mendaftarkan warga'],['admin','periksa','Admin: memeriksa data warga'],['admin','dokumen','Admin: menindaklanjuti dokumen Dukcapil']].map(([r,k,n])=>`<div class="tog"><span style="font-size:13px;font-weight:600">${n}</span><input id="ms_${r}_${k}" type="number" min="1" max="999" value="${(m[r]||{})[k]||''}" style="width:80px;margin:0"></div>`).join('')})()}
+ <button class="btn o s" onclick="simpanMisi()">Simpan target misi</button></div>
  <div class="card"><b>🔑 Kunci pemulihan cadangan</b><p class="muted">Untuk membuka cadangan teknis di Dropbox bila database hilang. Catat di kertas dan simpan di tempat aman.</p><div id="kform"><button class="btn o s" onclick="lihatKunci()">Tampilkan kunci</button></div></div>
  <div class="card"><div class="tog"><div><b>Admin boleh verifikasi warga</b><p class="muted">Bila mati, pendaftar baru, perubahan data, dan lupa PIN hanya diperiksa master.</p></div><label class="sw"><input type="checkbox" ${d.admin_verifikasi?'checked':''} onchange="PDRAFT.admin_verifikasi=this.checked"><i></i></label></div></div>
  <button class="btn" onclick="simpanPengaturan()">Simpan pengaturan</button><button class="btn o" onclick="PDRAFT=null;pop()">Batal</button></div>`)}
@@ -990,8 +997,8 @@ async function mintaPerbarui(id,st,hp,nama){const c=$('#pu').value.trim(),pesan=
 async function setW(id,s){const a=$('#as').value.trim();if(s!=='aktif'&&!a)return toast('Tulis alasannya');try{await API.setWarga(id,s,a);toast('Tersimpan');pop()}catch(e){toast(errMsg(e))}}
 async function doPeran(id,p){if(!confirm2(`Jadikan ${PERAN_PENDEK[p]}?`))return;try{await API.ubahPeran(id,p);toast('Peran diubah menjadi '+PERAN_PENDEK[p]);STACK=[];SUB='tim';go('orang')}catch(e){toast(errMsg(e))}}
 const confirm2=m=>{try{return window.confirm(m)}catch(e){return true}};
-async function aTim(head){const tm=await API.tim();const g=r=>tm.filter(t=>t.role===r);
- const kartu=t=>`<div class="card"><div class="li"><div><h3>${esc(t.nama)}</h3><p>${esc(t.hp)} · ${esc(t.kelurahan||'')}</p><p style="margin-top:4px"><span class="pill ${t.status}">${t.status}</span>${t.role==='sopir'||t.mode_sopir?` <span class="pill ${t.siaga?'aktif':''}">${t.siaga?'Siaga':'Tidak siaga'}</span>`:''} ${t.tugas_aktif?`<span class="pill menunggu">${t.tugas_aktif} tugas</span>`:''}${t.total_insentif!=null&&t.role==='sopir'?` <span class="pill">Insentif Rp${Number(t.total_insentif).toLocaleString('id-ID')}</span>`:''}</p></div>
+async function aTim(head){const tm=await API.tim();const MS=await misiTim();const g=r=>tm.filter(t=>t.role===r);
+ const kartu=t=>`<div class="card"><div class="li"><div><h3>${esc(t.nama)}</h3><p>${esc(t.hp)} · ${esc(t.kelurahan||'')}</p><p style="margin-top:4px"><span class="pill ${t.status}">${t.status}</span>${t.role==='sopir'||t.mode_sopir?` <span class="pill ${t.siaga?'aktif':''}">${t.siaga?'Siaga':'Tidak siaga'}</span>`:''} ${t.tugas_aktif?`<span class="pill menunggu">${t.tugas_aktif} tugas</span>`:''}${t.total_insentif!=null&&t.role==='sopir'?` <span class="pill">Insentif Rp${Number(t.total_insentif).toLocaleString('id-ID')}</span>`:''}${MS[t.id]?' '+lencanaPill(MS[t.id],1):''}</p></div>
  ${t.role!=='master'?`<span class="pill">${PERAN_PENDEK[t.role]}</span>`:''}</div>${t.role==='master'||t.id===ME.id?'':`<div class="row"><a class="btn g s" target="_blank" href="${waLink(t.hp)}">${ic('wa',14)} WA</a><button class="btn o s" onclick="push(()=>vAnggota('${t.id}'))">Atur</button></div>`}</div>`;
  render(head('Tim & sopir','Relawan, sopir, dan admin Rumah Aspirasi')+`<button class="btn" onclick="push(vTambahTim)">+ Tambah anggota tim / sopir dadakan</button>
  <h3 class="sec">Sopir (${g('sopir').length})</h3>${g('sopir').map(kartu).join('')||'<div class="card empty">Belum ada sopir.</div>'}
@@ -1275,6 +1282,6 @@ function vNews(){
 </script>
 <script src="cetak.js?v=25"></script>
 <script src="proposal.js?v=25"></script>
-<script src="agenda.js?v=26"></script>
+<script src="agenda.js?v=31"></script>
 </body>
 </html>

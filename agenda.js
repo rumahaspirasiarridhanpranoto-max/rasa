@@ -345,3 +345,16 @@ function lembarJanji(js,nm){return ['Janji temu',[['No','Kode','Tanggal','Jam','
  ...js.map((j,i)=>[i+1,j.kode,kunciTgl(j.mulai),jamW(j.mulai),j.tamu_nama||nm(j.pemohon_id),j.tamu_hp||'',j.keperluan,j.uraian||'',j.jumlah_orang,JST[j.status],j.alasan||'',wktX(j.created_at)])],[6,10,12,8,26,16,28,40,10,18,30,20]]}
 
 function lembarPerjalanan(ls){return ['Perjalanan',[['No','Berangkat','Tiba','Kendaraan','Nomor','Dari','Ke','Kode booking','Catatan'],...ls.map((p,i)=>[i+1,wktX(p.berangkat),wktX(p.tiba),(MODA[p.moda]||MODA.lain)[1],p.nomor||'',p.dari,p.ke,p.booking||'',p.catatan||''])],[6,18,18,12,14,22,22,14,30]]}
+
+/* ---------- Lencana & misi pelatihan (relawan & admin) ---------- */
+async function misiSaya(){if(DEMO)return {role:ME.role,lulus:null,misi:ME.role==='relawan'?[{n:'Membantu warga (laporan/urusan)',v:LS.get('laporan',[]).filter(l=>l.dibantu_oleh===ME.id).length,t:10},{n:'Mendaftarkan warga (akun disetujui)',v:0,t:15}]:[{n:'Memeriksa data warga (verifikasi & perubahan data)',v:0,t:20},{n:'Menindaklanjuti proses dokumen Dukcapil',v:0,t:10}]};
+ const {data,error}=await sb.rpc('misi_saya');if(error)throw Error(errMsg(error));return data}
+async function misiTim(){if(DEMO)return {};try{const {data}=await sb.rpc('misi_tim');const m={};(data||[]).forEach(x=>m[x.id]=x.misi);return m}catch(e){return {}}}
+function lencanaPill(m,pendek){if(!m)return '';if(m.lulus)return '<span class="pill aktif">🎓 Lulus pelatihan</span>';
+ return `<span class="pill menunggu">Masa pelatihan${pendek?' · '+(m.misi||[]).map(x=>Math.min(x.v,x.t)+'/'+x.t).join(' · '):''}</span>`}
+async function isiMisi(){const l=$('#lencana'),c=$('#misi');if(!l&&!c)return;let m;try{m=await misiSaya()}catch(e){if(l)l.textContent='Masa pelatihan';return}
+ if(l)l.outerHTML=lencanaPill(m);if(!c)return;
+ c.innerHTML=`<div class="card"><b>${m.lulus?'🎓 Lulus misi pelatihan':'Misi pelatihan'}</b><p class="muted">${m.lulus?'Lulus '+tglp(m.lulus)+'. Terima kasih atas kerja kerasnya.':'Selesaikan misi berikut untuk mendapat lencana <b>Lulus pelatihan</b>. Hanya pekerjaan yang Anda kerjakan sendiri yang dihitung.'}</p>
+ ${(m.misi||[]).map(x=>{const p=Math.min(100,Math.round(x.v/x.t*100));return `<div style="margin-top:12px"><div class="tog" style="padding:0"><span style="font-size:13px;font-weight:600">${esc(x.n)}</span><b style="font-size:13px">${Math.min(x.v,x.t)}/${x.t}</b></div><div style="height:8px;border-radius:9px;background:#eef0f6;margin-top:6px;overflow:hidden"><i style="display:block;height:100%;width:${p}%;background:${p>=100?'var(--g)':'var(--b)'}"></i></div></div>`}).join('')}
+ ${ME.role==='relawan'&&!m.lulus?'<p class="muted" style="margin-top:10px">Saat membantu warga mendaftar, minta warga mengisi <b>No. HP relawan</b> Anda di formulir pendaftaran. Dihitung setelah akunnya disetujui.</p>':''}
+ ${ME.role==='admin'&&!m.lulus?'<p class="muted" style="margin-top:10px">Pemeriksaan yang lebih dulu diputuskan master tidak dihitung untuk admin.</p>':''}</div>`}
