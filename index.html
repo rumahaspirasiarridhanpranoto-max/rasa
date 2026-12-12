@@ -504,6 +504,7 @@ const kelompok=u=>u.jenis_warga==='pendatang'?'pendatang':(String(u.kecamatan||'
 const aksesG=(g,k)=>{const a=PENG.akses_kelompok||{};if(a[g]&&k in a[g])return !!a[g][k];if(g!=='pendatang'&&g!=='binjai_kota'&&a.binjai_lain&&k in a.binjai_lain)return !!a.binjai_lain[k];return !!(AKSES_DEF[g]||AKSES_DEF.binjai_lain)[k]};
 const bolehK=(u,k)=>{if(!u)return true;if(['admin','master'].includes(u.role))return true;if(k==='ambulans'&&u.role&&u.role!=='warga'&&u!==BANTU)return true;
  return aksesG(kelompok(u),k)};
+const bolehB=k=>isTim()||bolehK(BANTU,k);
 const bisaBantu=()=>ME&&ME.status==='aktif'&&['relawan','admin','master'].includes(ME.role);
 const isStaf=()=>ME&&['relawan','sopir','admin','master'].includes(ME.role)&&ME.status==='aktif';
 const isMaster=()=>ME&&ME.role==='master'&&ME.status==='aktif';
@@ -513,7 +514,7 @@ const AMB_AKTIF=['ditugaskan','berangkat','menjemput','mengantar'];
 const AST={menunggu:'Menunggu sopir',ditinjau:'Sedang ditinjau tim',ditugaskan:'Sopir ditunjuk',berangkat:'Sopir berangkat',menjemput:'Menjemput pasien',mengantar:'Mengantar ke rumah sakit',selesai:'Selesai',ditolak:'Tidak dapat dilayani',batal:'Dibatalkan'};
 const RS=[['RSUD Dr. R.M. Djoelham Binjai',1],['Rumah sakit lain di Kota Binjai',1],['RSUP H. Adam Malik Medan',1],['Rumah sakit lain (di luar radius)',0]];
 const ALASAN_RA=['Dipersulit di kantor','Tidak paham caranya','Tidak sempat, bekerja','Lansia, sakit, atau disabilitas','Jauh dari kantor Dukcapil','Lainnya'];
-const ERR={FITUR_NONAKTIF:'Layanan ini sedang tidak tersedia',PERAWATAN:'Aplikasi sedang dalam pemeliharaan',KHUSUS_WARGA_BINJAI:'Layanan ini khusus warga ber-KK Kota Binjai',KHUSUS_MASTER:'Hanya master yang dapat melakukan ini',KHUSUS_TIM:'Khusus tim',BELUM_AKTIF:'Akun ini belum disetujui',TIDAK_BOLEH:'Tidak diizinkan',PENDAFTARAN_DITUTUP:'Pendaftaran sedang ditutup',BATAS_HARIAN:'Batas 3 laporan per hari sudah tercapai. Coba lagi besok.',STATUS_KHUSUS_ADMIN:'Status ini hanya dapat diubah admin',BUKAN_TUGAS_ANDA:'Ini bukan tugas Anda',HANYA_BATAL:'Permintaan hanya dapat dibatalkan',PERAN_TIDAK_SAH:'Peran tidak sah',KHUSUS_KELOMPOK:'Layanan ini belum dibuka untuk wilayah/kelompok warga Anda'};
+const ERR={FITUR_NONAKTIF:'Layanan ini sedang tidak tersedia',PERAWATAN:'Aplikasi sedang dalam pemeliharaan',KHUSUS_WARGA_BINJAI:'Layanan ini khusus warga ber-KK Kota Binjai',KHUSUS_MASTER:'Hanya master yang dapat melakukan ini',KHUSUS_TIM:'Khusus tim',BELUM_AKTIF:'Akun ini belum disetujui',TIDAK_BOLEH:'Tidak diizinkan',PENDAFTARAN_DITUTUP:'Pendaftaran sedang ditutup',BATAS_HARIAN:'Batas 3 laporan per hari sudah tercapai. Coba lagi besok.',STATUS_KHUSUS_ADMIN:'Status ini hanya dapat diubah admin',BUKAN_TUGAS_ANDA:'Ini bukan tugas Anda',HANYA_BATAL:'Permintaan hanya dapat dibatalkan',PERAN_TIDAK_SAH:'Peran tidak sah',KHUSUS_KELOMPOK:'Layanan ini belum dibuka untuk wilayah/kelompok warga Anda',WILAYAH_WAJIB:'Pilih kecamatan warga yang dibantu',WILAYAH_TIDAK_SAMA:'Kecamatan warga tidak sama dengan yang dipilih'};
 const errMsg=e=>{const m=String(e&&e.message||e);const k=Object.keys(ERR).find(x=>m.includes(x));return k?ERR[k]:m};
 const DOT={nama:'••••••',hp:'••••••••••',nik:'••••••••••••••••',no_kk:'••••••••••••••••',alamat:'••••••'};
 const tutup=v=>/^•+$/.test(String(v||''));
@@ -1156,7 +1157,7 @@ Object.assign(API,{
   const foto=[];for(const [i,f] of (r.foto||[]).entries())foto.push(await API.up('foto',uid,f,'f'+i,'foto'));
   const dokumen=[];for(const [i,d] of (r.dokumen||[]).entries())dokumen.push({nama:d.nama,path:await API.up('foto',uid,d.path,'d'+i,'dok')});
   const suara=r.suara?await API.upSuara(uid,r.suara):null;
-  const {data,error}=await sb.from('laporan').insert({...r,foto,dokumen,suara,pelapor_id:langsung?uid:B.id,dibantu_oleh:uid,langsung}).select().single();if(error)throw Error(errMsg(error));
+  const {data,error}=await sb.from('laporan').insert({...r,foto,dokumen,suara,pelapor_id:langsung?uid:B.id,dibantu_oleh:uid,langsung,...(langsung?{kec_bantu:B.kecamatan||null,jenis_bantu:B.jenis_warga||null}:{})}).select().single();if(error)throw Error(errMsg(error));
   await sb.from('laporan_log').insert({laporan_id:data.id,status:'diterima',catatan:'Laporan masuk (dibantu tim di Rumah Aspirasi)',oleh:uid});
   if(langsung){const ktp_path=B.ktp?await API.up('ktp',uid,B.ktp,'ktp','langsung'):null;
    const {error:e2}=await sb.from('pelapor_langsung').insert({laporan_id:data.id,nama:B.nama,nik:B.nik||null,hp:B.hp||null,alamat:B.alamat,kecamatan:B.kecamatan,kelurahan:B.kelurahan,jenis_warga:B.jenis_warga,ktp_path});
@@ -1200,13 +1201,13 @@ function lanjutBantu(){const nama=$('#bn').value.trim(),nik=$('#bk').value.repla
  if(!lolosKtp())return;if(!$('#kec').value||!$('#kel').value)return toast('Pilih kecamatan dan kelurahan sesuai KTP');if(!alamat)return toast('Isi alamat warga');if(!$('#bok').checked)return toast('Centang persetujuan warga');
  BANTU={mode:'langsung',nama,nik:nik||null,hp:hp||null,alamat,kecamatan:$('#kec').value,kelurahan:$('#kel').value,jenis_warga:$('#bj .on').dataset.k,ktp:KTP};push(vBantuLayanan)}
 function vBantuLayanan(){if(!BANTU)return pop();const pd=BANTU.jenis_warga==='pendatang',sh=k=>F(k)!=='mati';
- const lap=[['lampu','bulb','#f5b800','Lampu jalan'],['lingkungan','road','#13897b','Jalan & lingkungan'],['bansos','heart','#24a06b','Bansos & BPJS'],['pelayanan','flag','#c0302b','Pelayanan publik']].filter(x=>sh(x[0])&&bolehK(BANTU,x[0]));
- render(bar('Pilih layanan','Untuk warga yang dibantu')+`<div class="w">${bantuBanner()}
- ${sh('dukcapil')&&bolehK(BANTU,'dukcapil')?`<h3 class="sec" style="margin-top:4px">Urus dokumen Dukcapil</h3>${pd?`<div class="card li" onclick="push(()=>vDukcapil('Pindah','Pindah datang'))"><div><h3>Pindah ke Binjai</h3><p>Surat pindah datang</p></div>${ic('chev')}</div>`
+ const lap=[['lampu','bulb','#f5b800','Lampu jalan'],['lingkungan','road','#13897b','Jalan & lingkungan'],['bansos','heart','#24a06b','Bansos & BPJS'],['pelayanan','flag','#c0302b','Pelayanan publik']].filter(x=>sh(x[0])&&bolehB(x[0]));
+ render(bar('Pilih layanan','Untuk warga yang dibantu')+`<div class="w">${bantuBanner()}${!isTim()?`<div class="note">Layanan mengikuti pembatasan wilayah warga yang dibantu (${BANTU.jenis_warga==='pendatang'?'pendatang':'Kec. '+esc(BANTU.kecamatan||'-')}).</div>`:''}
+ ${sh('dukcapil')&&bolehB('dukcapil')?`<h3 class="sec" style="margin-top:4px">Urus dokumen Dukcapil</h3>${pd?`<div class="card li" onclick="push(()=>vDukcapil('Pindah','Pindah datang'))"><div><h3>Pindah ke Binjai</h3><p>Surat pindah datang</p></div>${ic('chev')}</div>`
   :`<div class="g3">${Object.entries(DUK).map(([n,v])=>`<div class="doc" onclick="push(()=>vDukcapil('${n}'))"><div class="ic">${ic(v.i)}</div>${n}</div>`).join('')}</div>`}`:''}
  ${lap.length?`<h3 class="sec">Laporkan masalah</h3><div class="g2">${lap.map(([k,i,c,n])=>`<div class="tile" onclick="push(()=>vLapor('${k}'))"><div class="ic" style="background:${c}">${ic(i)}</div><b>${n}</b></div>`).join('')}</div>`:''}
- ${F('ambulans')!=='mati'&&bolehK(BANTU,'ambulans')?`<button class="btn r" onclick="AMBF={untuk:'orang lain',pn:BANTU.mode==='langsung'?BANTU.nama:'',ph:BANTU.hp||'',ja:BANTU.alamat||''};push(vPesanAmb)">${ic('amb',18)} Pesankan ambulans</button>`:''}
- ${(sh('dukcapil')&&bolehK(BANTU,'dukcapil'))||lap.length||(F('ambulans')!=='mati'&&bolehK(BANTU,'ambulans'))?'':'<div class="card empty">Belum ada layanan yang dibuka untuk kelompok warga ini.</div>'}
+ ${F('ambulans')!=='mati'&&bolehB('ambulans')?`<button class="btn r" onclick="AMBF={untuk:'orang lain',pn:BANTU.mode==='langsung'?BANTU.nama:'',ph:BANTU.hp||'',ja:BANTU.alamat||''};push(vPesanAmb)">${ic('amb',18)} Pesankan ambulans</button>`:''}
+ ${(sh('dukcapil')&&bolehB('dukcapil'))||lap.length||(F('ambulans')!=='mati'&&bolehB('ambulans'))?'':'<div class="card empty">Belum ada layanan yang dibuka untuk kelompok warga ini.</div>'}
  <button class="btn o" onclick="BANTU=null;go('home')">Batal</button></div>`)}
 function selesaiBantu(l){const B=BANTU;
  const pesan=`Halo ${B.mode==='langsung'?B.nama:''}, ini Tim Rumah Aspirasi. Pengajuan Anda sudah kami terima dengan nomor tiket ${l.kode}. Kami kabari perkembangannya. Layanan ini GRATIS.`;
