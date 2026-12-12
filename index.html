@@ -125,6 +125,9 @@ video.tut{width:100%;border-radius:12px;background:#000;margin-top:8px;max-heigh
 <script>
 const CONFIG = { url: 'https://fzkrlpyzlsurddluyucu.supabase.co', key: 'sb_publishable_NaewFt9CyvgE44N8zrIpWw_WeqyzaT9' };
 const ALAMAT_RA = 'Rumah Aspirasi, Jl. Masjid Baiturrahman No. 22, Berngam, Binjai Kota';
+const WA_RASA_DEF='08132600811',waRasa=()=>String((PENG.kontak&&PENG.kontak.wa)||WA_RASA_DEF).replace(/\D/g,''),waRasaFmt=()=>waRasa().replace(/^(\d{4})(\d{4})(\d+)$/,'$1-$2-$3');
+const waRasaUrl=t=>'https://wa.me/62'+waRasa().replace(/^0/,'')+(t?'?text='+encodeURIComponent(t):'');
+const tombolWa=(t,lbl)=>`<a class="btn g" style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none" href="${waRasaUrl(t)}" target="_blank" rel="noopener">💬 ${lbl||'Chat WhatsApp Rumah Aspirasi'}</a>`;
 const TIKTOK='rumahaspirasi_arridhan',TT_URL='https://www.tiktok.com/@'+TIKTOK;
 
 /* ---------- Ikon ---------- */
@@ -362,7 +365,7 @@ function vLupa(){render(bar('Lupa PIN','Atur ulang lewat Tim Rumah Aspirasi')+`<
  <label class="lbl" style="margin-top:0">Nomor WhatsApp terdaftar</label><input id="hp" inputmode="tel" placeholder="0812-xxxx-xxxx">
  <label class="lbl">NIK (16 angka)</label><input id="nik" inputmode="numeric" maxlength="16"></div>
  <div class="info">${ic('info',18)}<span>Setelah dikirim, tim akan menghubungi nomor WhatsApp Anda untuk memastikan itu benar Anda, lalu memberi <b>PIN sementara</b>. Saat masuk dengan PIN sementara, Anda diminta membuat PIN baru.</span></div>
- <button class="btn" onclick="doLupa()">Kirim permintaan</button></div>`)}
+ <button class="btn" onclick="doLupa()">Kirim permintaan</button>${tombolWa('Halo Tim Rumah Aspirasi, saya lupa PIN aplikasi RASA.','Atau chat Tim via WhatsApp')}</div>`)}
 async function doLupa(){const hp=$('#hp').value.replace(/\D/g,''),nik=$('#nik').value.replace(/\D/g,'');if(!/^08\d{8,12}$/.test(hp))return toast('Nomor harus diawali 08');if(nik.length!==16)return toast('NIK harus 16 angka');
  try{await API.mintaReset(hp,nik);render(bar('Lupa PIN','')+`<div class="w"><div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:42px">📨</div><h2 style="font-size:17px;margin:10px 0 6px">Permintaan terkirim</h2><p class="muted">Bila nomor dan NIK cocok dengan akun, tim akan menghubungi WhatsApp Anda untuk memberi PIN sementara.</p></div><button class="btn" onclick="STACK=[];vMasuk()">Kembali ke halaman masuk</button></div>`)}catch(e){toast(e.message)}}
 function vAturan(){render(bar('Aturan & sanksi','Berlaku untuk semua pengguna')+`<div class="w"><div class="card">
@@ -387,7 +390,7 @@ function vMenunggu(){const s=ME.status;
   ditangguhkan:['⚠️','Akun ditangguhkan',teksAlasan(ME.alasan)||'Silakan hubungi Tim Rumah Aspirasi untuk klarifikasi.'],
   diblokir:['⛔','Akun diblokir',ME.alasan||'Akun dapat dibuka kembali dengan surat pernyataan.']}[s];
  render(`<div class="hdr">${brand()}</div><div class="w"><div class="card" style="text-align:center;padding:28px 16px"><div style="font-size:44px">${m[0]}</div><h2 style="font-size:18px;margin:10px 0 6px">${m[1]}</h2><p class="muted">${esc(m[2])}</p></div>
- <button class="btn" onclick="cekLagi()">Cek lagi</button><button class="btn o" onclick="keluar()">Keluar</button></div>`)}
+ <button class="btn" onclick="cekLagi()">Cek lagi</button>${tombolWa(`Halo Tim Rumah Aspirasi, saya ${ME.nama||''} (${ME.hp||''}). Saya ingin menanyakan status akun RASA saya.`,'Hubungi Tim via WhatsApp')}<button class="btn o" onclick="keluar()">Keluar</button></div>`)}
 async function cekLagi(){await API.pengaturan();ME=await API.me();home()}
 function vPanduan(){LS.set('panduan_'+ME.id,1);
  render(`<div class="hdr">${brand()}<h1>Selamat datang di RASA</h1><p>RASA: Rumah ASpirasi Arridhan. Kini Anda bagian dari Warga Rumah Aspirasi. Cara pakainya mudah, cukup 3 langkah:</p></div>
@@ -666,7 +669,7 @@ function vPerawatan(){const p=PENG.perawatan||{};
  render(`<div class="hero"><img src="logo.png" alt="Logo Rumah Aspirasi"><h2>RASA</h2><p><b>R</b>umah <b>AS</b>pirasi <b>A</b>rridhan</p></div><div class="w"><div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:42px">🛠️</div>
  <h2 style="font-size:18px;margin:10px 0 6px">Aplikasi sedang dalam pemeliharaan</h2><p class="muted">${p.pesan?esc(p.pesan):'Mohon menunggu, aplikasi sedang dimutakhirkan agar lebih baik.'}</p>
  ${p.sampai?`<p style="margin-top:10px"><span class="pill menunggu">Perkiraan selesai: ${esc(tgl(p.sampai))}</span></p>`:''}</div>
- <button class="btn" onclick="location.reload()">Coba lagi</button>${ME?`<button class="btn o" onclick="keluar()">Keluar</button>`:`<p style="text-align:center;margin-top:16px;font-size:12px"><a href="#" onclick="vMasuk(1);return false">Masuk pengelola</a></p>`}</div>`)}
+ <button class="btn" onclick="location.reload()">Coba lagi</button>${tombolWa('Halo Rumah Aspirasi, saya ingin bertanya soal aplikasi RASA.')}${ME?`<button class="btn o" onclick="keluar()">Keluar</button>`:`<p style="text-align:center;margin-top:16px;font-size:12px"><a href="#" onclick="vMasuk(1);return false">Masuk pengelola</a></p>`}</div>`)}
 const perawatanAktif=()=>PENG.perawatan&&PENG.perawatan.aktif;
 function daftarSegera(){const f=FITUR.filter(([k])=>!['daftar','pendatang'].includes(k)&&F(k)==='segera').map(([k,n])=>({judul:n,ket:''}));return [...f,...(PENG.segera||[])]}
 function vSegera(judul,ket){render(bar('Segera hadir',esc(judul))+`<div class="w"><div class="card" style="text-align:center;padding:26px 16px"><div style="font-size:42px">🚀</div><h2 style="font-size:18px;margin:10px 0 6px">${esc(judul)}</h2>
@@ -842,6 +845,7 @@ function vAkun(){setTimeout(isiMisi,0);if(ME.role==='master')setTimeout(isiMaste
  ${!isTim()&&F('janji')!=='mati'&&bolehK(ME,'janji')?`<div class="up li" onclick="push(vJanjiSaya)"><div class="nm">Janji temu dengan Bapak<small>Ajukan & pantau janji temu</small></div>${ic('chev')}</div>`:''}
  ${F('news')!=='mati'?`<div class="up li" onclick="push(vNews)"><div class="nm">News update TikTok<small>Postingan terbaru @${TIKTOK}</small></div>${ic('chev')}</div>`:''}
  <div class="up li" onclick="push(vAturan)"><div class="nm">Aturan & sanksi<small>Baca sebelum melapor</small></div>${ic('chev')}</div></div>
+ ${!isTim()?`<div class="card"><b>Butuh bantuan?</b><p class="muted" style="margin:4px 0 8px">WhatsApp resmi Rumah Aspirasi: <b>${waRasaFmt()}</b></p>${tombolWa('Halo Tim Rumah Aspirasi, saya '+(ME.nama||'')+' ingin bertanya.')}</div>`:''}
  <div class="card"><b>Tentang RASA</b><p class="muted" style="margin-top:6px">RASA (Rumah ASpirasi Arridhan) adalah aplikasi bantuan warga gratis dari Rumah Aspirasi oleh Arridhan Pranoto, Anggota DPRD Kota Binjai. Bukan layanan resmi pemerintah; laporan diteruskan ke dinas terkait.</p><p class="muted" style="margin-top:6px">${ALAMAT_RA}</p></div>
  <div class="card"><b>Darurat?</b><p class="muted">Hubungi layanan resmi.</p><div class="row" style="margin-top:8px"><a class="btn r s" href="tel:112">112 Darurat</a><a class="btn r s" href="tel:119">119 Ambulans</a></div></div>
  <button class="btn o" onclick="keluar()">Keluar</button></div>`+navKu())}
@@ -851,6 +855,8 @@ const navKu=()=>isTim()&&!ME.mode_sopir?navA():ME.role==='relawan'?navR():(ME.ro
 
 /* ---------- Pengaturan (master) ---------- */
 let PDRAFT=null;
+async function simpanWaResmi(){const n=$('#wa_resmi').value.replace(/\D/g,'');if(!/^08\d{8,12}$/.test(n))return toast('Nomor harus diawali 08');
+ try{await API.simpanPeng('kontak',{...(PENG.kontak||{}),wa:n});toast('Nomor WhatsApp resmi tersimpan')}catch(e){toast(errMsg(e))}}
 async function simpanMisi(){const v=(r,k)=>Math.max(1,+$('#ms_'+r+'_'+k).value||1),m={relawan:{bantu:v('relawan','bantu'),daftar:v('relawan','daftar')},admin:{periksa:v('admin','periksa'),dokumen:v('admin','dokumen')}};
  try{if(!DEMO){const {error}=await sb.from('pengaturan').upsert({kunci:'misi',nilai:m,diubah:new Date().toISOString(),oleh:ME.id});if(error)throw Error(errMsg(error))}PENG.misi=m;toast('Target misi tersimpan')}catch(e){toast(e.message)}}
 function vPengaturan(){if(!isMaster())return pop();PDRAFT=PDRAFT||JSON.parse(JSON.stringify({akses_kelompok:Object.fromEntries(KELOMPOK.map(([g])=>[g,Object.fromEntries(KEL_FITUR.map(([k])=>[k,aksesG(g,k)]))])),fitur:PENG.fitur,perawatan:PENG.perawatan,segera:PENG.segera||[],admin_verifikasi:PENG.admin_verifikasi!==false}));const d=PDRAFT;
@@ -871,6 +877,7 @@ function vPengaturan(){if(!isMaster())return pop();PDRAFT=PDRAFT||JSON.parse(JSO
  <label class="lbl">Judul</label><input id="sj" placeholder="Contoh: Beasiswa pelajar Binjai"><label class="lbl">Keterangan (opsional)</label><input id="sk" placeholder="Contoh: Dibuka Januari 2027">
  <button class="btn o s" onclick="tambahSegera()">+ Tambah pengumuman</button></div>
  <button class="btn o" onclick="push(vLencanaMaster)">🏅 Lencana misteri: aturan & pemilik</button>
+ <div class="card"><b>📱 WhatsApp resmi RASA</b><p class="muted">Nomor yang dihubungi warga lewat tombol "Chat WhatsApp Rumah Aspirasi".</p><input id="wa_resmi" inputmode="tel" value="${esc(waRasa())}"><button class="btn o s" style="margin-top:8px" onclick="simpanWaResmi()">Simpan nomor</button></div>
  <div class="card"><b>🎓 Level & misi relawan / admin</b><p class="muted">Level 1 = <b>✓ Terverifikasi</b> (atur targetnya di bawah). Level berikutnya naik otomatis setelah semua misi tercapai. Level tidak pernah turun.</p>
  ${(PENG.level?[['relawan','Relawan'],['admin','Admin']].map(([r,n])=>`<p style="font-size:13px;font-weight:700;margin-top:10px">${n}</p>${(PENG.level[r]||[]).map((x,i)=>`<p class="muted" style="font-size:12.5px">Lv ${i+2} · <b>${esc(x.n)}</b>: ${Object.entries(x.t).map(([k,v])=>v+' '+({bantu:'warga dibantu',daftar:'warga didaftarkan',tugas:'tugas selesai',periksa:'data diperiksa',dokumen:'dokumen Dukcapil',laporan:'laporan lain'}[k]||k)).join(', ')}</p>`).join('')}`).join(''):'')}
  <p class="muted" style="margin-top:8px">🎁 Hadiah per level: <span class="pill" style="background:#ffd23f;color:#3a2a00">Segera hadir</span></p><p style="font-size:13px;font-weight:700;margin-top:12px">Target Level 1 (Terverifikasi)</p>
