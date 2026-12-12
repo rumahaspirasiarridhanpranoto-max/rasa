@@ -5,3 +5,5 @@
 -- Relawan: bantu = warga berbeda yang dibantu (laporan dibantu_oleh), daftar = akun warga aktif yang didaftarkan.
 -- Admin: periksa = verifikasi akun + perubahan data yang ia putuskan sendiri; dokumen = laporan Dukcapil yang ia tindak lanjuti (laporan_log.oleh).
 -- Bila master memutuskan lebih dulu, tercatat atas nama master sehingga tidak dihitung untuk admin.
+-- Level: profiles.level (tidak pernah turun). Lv1 = Terverifikasi (target dari pengaturan.misi),
+-- Lv2-5 dari pengaturan.level. Relawan: bantu, daftar, tugas (laporan ditugaskan & selesai). Admin: periksa, dokumen, laporan (non-Dukcapil).
