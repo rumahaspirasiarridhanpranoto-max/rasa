@@ -827,10 +827,10 @@ async function kirim(b,r){b.disabled=true;b.textContent='Mengirim…';
 async function vStatus(id){if(isStaf()){const d=await API.detail(id);if(!isTim()&&d.l.pelapor_id===ME.id&&!d.l.langsung)return vStatusWarga(id);return vAdminDetail(d.l,d.log,d.cat)}return vStatusWarga(id)}
 
 /* ---------- Akun ---------- */
-function vAkun(){setTimeout(isiMisi,0);const lv=NAMA_PERAN[ME.role]||'Warga Rumah Aspirasi';const w=ME.role==='warga';
+function vAkun(){setTimeout(isiMisi,0);setTimeout(isiLencana,0);const lv=NAMA_PERAN[ME.role]||'Warga Rumah Aspirasi';const w=ME.role==='warga';
  render(`<div class="hdr">${brand()}</div><div class="w"><div class="card"><h3>${esc(ME.nama)}</h3><p class="muted">${esc(ME.hp)}${ME.nik?' · NIK '+esc(ME.nik.slice(0,6))+'••••••'+esc(ME.nik.slice(-4)):''}</p>${ME.no_kk?`<p style="margin-top:6px">${kkTag(ME.no_kk)}</p>`:''}<p class="muted">${esc(ME.alamat||'')}${ME.kelurahan?', '+esc(ME.kelurahan):''}${ME.kecamatan?', '+esc(ME.kecamatan):''}</p>
  <p style="margin-top:10px"><span class="pill">${{warga:'Warga RASA',relawan:'Relawan RASA',admin:'Admin RASA',master:'Master RASA',sopir:'Sopir RASA'}[ME.role]||'Warga RASA'}</span>${['relawan','admin'].includes(ME.role)?' <span id="lencana" class="pill">…</span>':''}${ME.jenis_warga==='pendatang'?' <span class="pill menunggu">Pendatang</span>':''}</p></div>
- ${['relawan','admin'].includes(ME.role)?'<div id="misi"></div>':''}
+ ${['relawan','admin'].includes(ME.role)?'<div id="misi"></div>':''}${ME.role!=='master'?'<div id="lencana_m"></div>':''}
  ${isMaster()?`<button class="btn y" onclick="push(vPengaturan)">⚙️ Pengaturan aplikasi</button>`:''}
  ${isTim()?`<div class="card"><div class="tog"><div><b>Mode sopir</b><p class="muted">Jadi sopir ambulans bila tidak ada yang bisa ditugaskan</p></div><label class="sw"><input type="checkbox" ${ME.mode_sopir?'checked':''} onchange="gantiModeSopir(this.checked)"><i></i></label></div></div>`:''}
  ${w&&ME.jenis_warga!=='pendatang'?`<div class="card"><b>Ingin ikut membantu?</b><label class="chk"><input type="checkbox" id="mr" ${String(ME.minat_peran||'').includes('relawan')?'checked':''} onchange="simpanMinat()"><span>Saya bersedia menjadi <b>relawan</b></span></label><label class="chk"><input type="checkbox" id="ms" ${String(ME.minat_peran||'').includes('sopir')?'checked':''} onchange="simpanMinat()"><span>Saya bisa menjadi <b>sopir ambulans</b> dadakan</span></label></div>`:''}
@@ -870,6 +870,7 @@ function vPengaturan(){if(!isMaster())return pop();PDRAFT=PDRAFT||JSON.parse(JSO
  ${d.segera.map((s,i)=>`<div class="up"><div class="nm">${esc(s.judul)}<small>${esc(s.ket||'')}</small></div><button class="btn r s" style="width:auto;margin:0;padding:8px 12px" onclick="PDRAFT.segera.splice(${i},1);vPengaturan()">Hapus</button></div>`).join('')||'<p class="muted" style="margin-top:6px">Belum ada.</p>'}
  <label class="lbl">Judul</label><input id="sj" placeholder="Contoh: Beasiswa pelajar Binjai"><label class="lbl">Keterangan (opsional)</label><input id="sk" placeholder="Contoh: Dibuka Januari 2027">
  <button class="btn o s" onclick="tambahSegera()">+ Tambah pengumuman</button></div>
+ <button class="btn o" onclick="push(vLencanaMaster)">🏅 Lencana misteri: aturan & pemilik</button>
  <div class="card"><b>🎓 Level & misi relawan / admin</b><p class="muted">Level 1 = <b>✓ Terverifikasi</b> (atur targetnya di bawah). Level berikutnya naik otomatis setelah semua misi tercapai. Level tidak pernah turun.</p>
  ${(PENG.level?[['relawan','Relawan'],['admin','Admin']].map(([r,n])=>`<p style="font-size:13px;font-weight:700;margin-top:10px">${n}</p>${(PENG.level[r]||[]).map((x,i)=>`<p class="muted" style="font-size:12.5px">Lv ${i+2} · <b>${esc(x.n)}</b>: ${Object.entries(x.t).map(([k,v])=>v+' '+({bantu:'warga dibantu',daftar:'warga didaftarkan',tugas:'tugas selesai',periksa:'data diperiksa',dokumen:'dokumen Dukcapil',laporan:'laporan lain'}[k]||k)).join(', ')}</p>`).join('')}`).join(''):'')}
  <p class="muted" style="margin-top:8px">🎁 Hadiah per level: <span class="pill" style="background:#ffd23f;color:#3a2a00">Segera hadir</span></p><p style="font-size:13px;font-weight:700;margin-top:12px">Target Level 1 (Terverifikasi)</p>
@@ -999,8 +1000,8 @@ async function mintaPerbarui(id,st,hp,nama){const c=$('#pu').value.trim(),pesan=
 async function setW(id,s){const a=$('#as').value.trim();if(s!=='aktif'&&!a)return toast('Tulis alasannya');try{await API.setWarga(id,s,a);toast('Tersimpan');pop()}catch(e){toast(errMsg(e))}}
 async function doPeran(id,p){if(!confirm2(`Jadikan ${PERAN_PENDEK[p]}?`))return;try{await API.ubahPeran(id,p);toast('Peran diubah menjadi '+PERAN_PENDEK[p]);STACK=[];SUB='tim';go('orang')}catch(e){toast(errMsg(e))}}
 const confirm2=m=>{try{return window.confirm(m)}catch(e){return true}};
-async function aTim(head){const tm=await API.tim();const MS=await misiTim();const g=r=>tm.filter(t=>t.role===r);
- const kartu=t=>`<div class="card"><div class="li"><div><h3>${esc(t.nama)}</h3><p>${esc(t.hp)} · ${esc(t.kelurahan||'')}</p><p style="margin-top:4px"><span class="pill ${t.status}">${t.status}</span>${t.role==='sopir'||t.mode_sopir?` <span class="pill ${t.siaga?'aktif':''}">${t.siaga?'Siaga':'Tidak siaga'}</span>`:''} ${t.tugas_aktif?`<span class="pill menunggu">${t.tugas_aktif} tugas</span>`:''}${t.total_insentif!=null&&t.role==='sopir'?` <span class="pill">Insentif Rp${Number(t.total_insentif).toLocaleString('id-ID')}</span>`:''}${MS[t.id]?' '+lencanaPill(MS[t.id],1):''}</p></div>
+async function aTim(head){const tm=await API.tim();const [MS,LT]=await Promise.all([misiTim(),lencanaTim()]);const g=r=>tm.filter(t=>t.role===r);
+ const kartu=t=>`<div class="card"><div class="li"><div><h3>${esc(t.nama)}${LT[t.id]?' <span style="font-size:15px">'+LT[t.id].join('')+'</span>':''}</h3><p>${esc(t.hp)} · ${esc(t.kelurahan||'')}</p><p style="margin-top:4px"><span class="pill ${t.status}">${t.status}</span>${t.role==='sopir'||t.mode_sopir?` <span class="pill ${t.siaga?'aktif':''}">${t.siaga?'Siaga':'Tidak siaga'}</span>`:''} ${t.tugas_aktif?`<span class="pill menunggu">${t.tugas_aktif} tugas</span>`:''}${t.total_insentif!=null&&t.role==='sopir'?` <span class="pill">Insentif Rp${Number(t.total_insentif).toLocaleString('id-ID')}</span>`:''}${MS[t.id]?' '+lencanaPill(MS[t.id],1):''}</p></div>
  ${t.role!=='master'?`<span class="pill">${PERAN_PENDEK[t.role]}</span>`:''}</div>${t.role==='master'||t.id===ME.id?'':`<div class="row"><a class="btn g s" target="_blank" href="${waLink(t.hp)}">${ic('wa',14)} WA</a><button class="btn o s" onclick="push(()=>vAnggota('${t.id}'))">Atur</button></div>`}</div>`;
  render(head('Tim & sopir','Relawan, sopir, dan admin Rumah Aspirasi')+`<button class="btn" onclick="push(vTambahTim)">+ Tambah anggota tim / sopir dadakan</button>
  <h3 class="sec">Sopir (${g('sopir').length})</h3>${g('sopir').map(kartu).join('')||'<div class="card empty">Belum ada sopir.</div>'}
@@ -1284,6 +1285,6 @@ function vNews(){
 </script>
 <script src="cetak.js?v=25"></script>
 <script src="proposal.js?v=25"></script>
-<script src="agenda.js?v=33"></script>
+<script src="agenda.js?v=34"></script>
 </body>
 </html>
