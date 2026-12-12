@@ -870,7 +870,9 @@ function vPengaturan(){if(!isMaster())return pop();PDRAFT=PDRAFT||JSON.parse(JSO
  ${d.segera.map((s,i)=>`<div class="up"><div class="nm">${esc(s.judul)}<small>${esc(s.ket||'')}</small></div><button class="btn r s" style="width:auto;margin:0;padding:8px 12px" onclick="PDRAFT.segera.splice(${i},1);vPengaturan()">Hapus</button></div>`).join('')||'<p class="muted" style="margin-top:6px">Belum ada.</p>'}
  <label class="lbl">Judul</label><input id="sj" placeholder="Contoh: Beasiswa pelajar Binjai"><label class="lbl">Keterangan (opsional)</label><input id="sk" placeholder="Contoh: Dibuka Januari 2027">
  <button class="btn o s" onclick="tambahSegera()">+ Tambah pengumuman</button></div>
- <div class="card"><b>🎓 Target misi pelatihan</b><p class="muted">Relawan & admin mendapat lencana "Lulus pelatihan" setelah mencapai target ini.</p>
+ <div class="card"><b>🎓 Level & misi relawan / admin</b><p class="muted">Level 1 = <b>✓ Terverifikasi</b> (atur targetnya di bawah). Level berikutnya naik otomatis setelah semua misi tercapai. Level tidak pernah turun.</p>
+ ${(PENG.level?[['relawan','Relawan'],['admin','Admin']].map(([r,n])=>`<p style="font-size:13px;font-weight:700;margin-top:10px">${n}</p>${(PENG.level[r]||[]).map((x,i)=>`<p class="muted" style="font-size:12.5px">Lv ${i+2} · <b>${esc(x.n)}</b>: ${Object.entries(x.t).map(([k,v])=>v+' '+({bantu:'warga dibantu',daftar:'warga didaftarkan',tugas:'tugas selesai',periksa:'data diperiksa',dokumen:'dokumen Dukcapil',laporan:'laporan lain'}[k]||k)).join(', ')}</p>`).join('')}`).join(''):'')}
+ <p style="font-size:13px;font-weight:700;margin-top:12px">Target Level 1 (Terverifikasi)</p>
  ${(()=>{const m=PENG.misi||{relawan:{bantu:10,daftar:15},admin:{periksa:20,dokumen:10}};return [['relawan','bantu','Relawan: membantu warga'],['relawan','daftar','Relawan: mendaftarkan warga'],['admin','periksa','Admin: memeriksa data warga'],['admin','dokumen','Admin: menindaklanjuti dokumen Dukcapil']].map(([r,k,n])=>`<div class="tog"><span style="font-size:13px;font-weight:600">${n}</span><input id="ms_${r}_${k}" type="number" min="1" max="999" value="${(m[r]||{})[k]||''}" style="width:80px;margin:0"></div>`).join('')})()}
  <button class="btn o s" onclick="simpanMisi()">Simpan target misi</button></div>
  <div class="card"><b>🔑 Kunci pemulihan cadangan</b><p class="muted">Untuk membuka cadangan teknis di Dropbox bila database hilang. Catat di kertas dan simpan di tempat aman.</p><div id="kform"><button class="btn o s" onclick="lihatKunci()">Tampilkan kunci</button></div></div>
@@ -1282,6 +1284,6 @@ function vNews(){
 </script>
 <script src="cetak.js?v=25"></script>
 <script src="proposal.js?v=25"></script>
-<script src="agenda.js?v=31"></script>
+<script src="agenda.js?v=32"></script>
 </body>
 </html>
