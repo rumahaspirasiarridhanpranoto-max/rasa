@@ -190,3 +190,6 @@ begin
   exception when others then raise warning 'push_janji: %', sqlerrm; end;
   return null;
 end $f$;
+
+
+-- 13 Des 2026: warga tidak bisa tanggal mundur (TANGGAL_LEWAT); hari ini: sebelum hari_ini_batas (12:00) hanya slot >= hari_ini_mulai (19:00), setelahnya mulai besok. slot_kosong & janji_baru versi terbaru diterapkan langsung ke DB.
