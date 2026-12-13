@@ -741,6 +741,7 @@ async function home(){
  if(ME.wajib_ganti_pin)return vGantiPin(1);
  if(perawatanAktif()&&!isTim())return vPerawatan();
  if(['relawan','sopir','admin'].includes(ME.role)&&ME.status==='nonaktif')return vNonaktif();
+ if(ME.role==='admin'&&!DEMO&&!PUSH_ON&&!LEWAT_PUSH)return vWajibPush();
  if(isTim()&&ME.mode_sopir)return sopir();
  if(isTim())return admin();
  if(ME.role==='sopir'&&ME.status==='aktif')return sopir();
@@ -859,7 +860,7 @@ async function simpanWaResmi(){const n=$('#wa_resmi').value.replace(/\D/g,'');if
  try{await API.simpanPeng('kontak',{...(PENG.kontak||{}),wa:n});toast('Nomor WhatsApp resmi tersimpan')}catch(e){toast(errMsg(e))}}
 async function simpanMisi(){const v=(r,k)=>Math.max(1,+$('#ms_'+r+'_'+k).value||1),m={relawan:{bantu:v('relawan','bantu'),daftar:v('relawan','daftar')},admin:{periksa:v('admin','periksa'),dokumen:v('admin','dokumen')}};
  try{if(!DEMO){const {error}=await sb.from('pengaturan').upsert({kunci:'misi',nilai:m,diubah:new Date().toISOString(),oleh:ME.id});if(error)throw Error(errMsg(error))}PENG.misi=m;toast('Target misi tersimpan')}catch(e){toast(e.message)}}
-function vPengaturan(){if(!isMaster())return pop();PDRAFT=PDRAFT||JSON.parse(JSON.stringify({akses_kelompok:Object.fromEntries(KELOMPOK.map(([g])=>[g,Object.fromEntries(KEL_FITUR.map(([k])=>[k,aksesG(g,k)]))])),fitur:PENG.fitur,perawatan:PENG.perawatan,segera:PENG.segera||[],admin_verifikasi:PENG.admin_verifikasi!==false}));const d=PDRAFT;
+function vPengaturan(){if(!isMaster())return pop();setTimeout(isiPushTim,0);PDRAFT=PDRAFT||JSON.parse(JSON.stringify({akses_kelompok:Object.fromEntries(KELOMPOK.map(([g])=>[g,Object.fromEntries(KEL_FITUR.map(([k])=>[k,aksesG(g,k)]))])),fitur:PENG.fitur,perawatan:PENG.perawatan,segera:PENG.segera||[],admin_verifikasi:PENG.admin_verifikasi!==false}));const d=PDRAFT;
  const seg=(k)=>`<div class="seg">${[['aktif','Aktif','a'],['segera','Segera hadir','s'],['mati','Mati','m']].map(([v,n,c])=>`<span class="${(d.fitur[k]||'aktif')===v?'on '+c:''}" onclick="PDRAFT.fitur['${k}']='${v}';vPengaturan()">${n}</span>`).join('')}</div>`;
  render(bar('Pengaturan aplikasi','Khusus master')+`<div class="w">
  <div class="card"><div class="tog"><div><b>Mode pemeliharaan</b><p class="muted">Warga & tim melihat layar "sedang pemeliharaan". Master & admin tetap bisa masuk.</p></div><label class="sw"><input type="checkbox" id="pa" ${d.perawatan.aktif?'checked':''} onchange="PDRAFT.perawatan.aktif=this.checked;vPengaturan()"><i></i></label></div>
@@ -877,6 +878,7 @@ function vPengaturan(){if(!isMaster())return pop();PDRAFT=PDRAFT||JSON.parse(JSO
  <label class="lbl">Judul</label><input id="sj" placeholder="Contoh: Beasiswa pelajar Binjai"><label class="lbl">Keterangan (opsional)</label><input id="sk" placeholder="Contoh: Dibuka Januari 2027">
  <button class="btn o s" onclick="tambahSegera()">+ Tambah pengumuman</button></div>
  <button class="btn o" onclick="push(vLencanaMaster)">🏅 Lencana misteri: aturan & pemilik</button>
+ <div class="card"><b>🔔 Notifikasi admin</b><p class="muted">Admin wajib mengaktifkan notifikasi untuk pengingat agenda Bapak.</p><div id="pushtim" class="muted" style="margin-top:6px">Memuat…</div></div>
  <div class="card"><b>📱 WhatsApp resmi RASA</b><p class="muted">Nomor yang dihubungi warga lewat tombol "Chat WhatsApp Rumah Aspirasi".</p><input id="wa_resmi" inputmode="tel" value="${esc(waRasa())}"><button class="btn o s" style="margin-top:8px" onclick="simpanWaResmi()">Simpan nomor</button></div>
  <div class="card"><b>🎓 Level & misi relawan / admin</b><p class="muted">Level 1 = <b>✓ Terverifikasi</b> (atur targetnya di bawah). Level berikutnya naik otomatis setelah semua misi tercapai. Level tidak pernah turun.</p>
  ${(PENG.level?[['relawan','Relawan'],['admin','Admin']].map(([r,n])=>`<p style="font-size:13px;font-weight:700;margin-top:10px">${n}</p>${(PENG.level[r]||[]).map((x,i)=>`<p class="muted" style="font-size:12.5px">Lv ${i+2} · <b>${esc(x.n)}</b>: ${Object.entries(x.t).map(([k,v])=>v+' '+({bantu:'warga dibantu',daftar:'warga didaftarkan',tugas:'tugas selesai',periksa:'data diperiksa',dokumen:'dokumen Dukcapil',laporan:'laporan lain'}[k]||k)).join(', ')}</p>`).join('')}`).join(''):'')}
@@ -886,6 +888,8 @@ function vPengaturan(){if(!isMaster())return pop();PDRAFT=PDRAFT||JSON.parse(JSO
  <div class="card"><b>🔑 Kunci pemulihan cadangan</b><p class="muted">Untuk membuka cadangan teknis di Dropbox bila database hilang. Catat di kertas dan simpan di tempat aman.</p><div id="kform"><button class="btn o s" onclick="lihatKunci()">Tampilkan kunci</button></div></div>
  <div class="card"><div class="tog"><div><b>Admin boleh verifikasi warga</b><p class="muted">Bila mati, pendaftar baru, perubahan data, dan lupa PIN hanya diperiksa master.</p></div><label class="sw"><input type="checkbox" ${d.admin_verifikasi?'checked':''} onchange="PDRAFT.admin_verifikasi=this.checked"><i></i></label></div></div>
  <button class="btn" onclick="simpanPengaturan()">Simpan pengaturan</button><button class="btn o" onclick="PDRAFT=null;pop()">Batal</button></div>`)}
+async function isiPushTim(){const e=$('#pushtim');if(!e)return;if(DEMO){e.innerHTML='Mode demo';return}const {data,error}=await sb.rpc('push_status_tim');if(error){e.textContent=errMsg(error);return}
+ e.innerHTML=(data||[]).map(u=>`<div class="li" style="cursor:default"><div class="nm">${esc(u.nama)}<small>${u.role==='master'?'Master':'Admin'}</small></div>${u.perangkat?`<span class="pill selesai">✓ Aktif · ${u.perangkat} HP</span>`:'<span class="pill ditolak">Belum aktif</span>'}</div>`).join('')||'Belum ada admin'}
 function tambahSegera(){const j=$('#sj').value.trim();if(!j)return toast('Isi judul');PDRAFT.segera.push({judul:j,ket:$('#sk').value.trim()});vPengaturan()}
 async function simpanPengaturan(){const d=PDRAFT;const b=event.target;b.disabled=true;
  try{await API.simpanPeng('akses_kelompok',d.akses_kelompok);await API.simpanPeng('fitur',d.fitur);await API.simpanPeng('perawatan',d.perawatan);await API.simpanPeng('segera',d.segera);await API.simpanPeng('admin_verifikasi',d.admin_verifikasi);PDRAFT=null;toast('Pengaturan tersimpan');pop()}catch(e){toast(errMsg(e));b.disabled=false}}
@@ -1250,14 +1254,21 @@ let PUSH_ON=false,TUJUAN=location.hash;
 async function pushSub(){if(!PUSH_ADA())return null;const r=await navigator.serviceWorker.getRegistration();return r?r.pushManager.getSubscription():null}
 const b64=t=>Uint8Array.from(atob((t+'='.repeat((4-t.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
 async function pushKirimSub(sub){const j=sub.toJSON();const {error}=await sb.rpc('push_simpan',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});if(error)throw Error(errMsg(error))}
-async function pushCek(){PUSH_ON=false;if(DEMO||!isTim()||!PUSH_ADA()||Notification.permission!=='granted')return;try{const sub=await pushSub();if(sub){await pushKirimSub(sub);PUSH_ON=true}}catch(e){}}
+async function pushDaftar(){await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
+ const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64((await(await fetch(CONFIG.url+'/functions/v1/kirim-push')).json()).kunci)});await pushKirimSub(sub);PUSH_ON=true}
+async function pushCek(){PUSH_ON=false;if(DEMO||!ME||!isTim()||!PUSH_ADA()||Notification.permission!=='granted')return;try{await pushDaftar()}catch(e){}}
+let LEWAT_PUSH=false;
+async function vWajibPush(){await pushCek();if(PUSH_ON)return home();
+ const tolak=PUSH_ADA()&&Notification.permission==='denied',tidakBisa=!PUSH_ADA()&&!(IOS&&!TERPASANG());
+ render(`<div class="hdr">${brand()}</div><div class="w"><div class="card" style="text-align:center;padding:24px 16px"><div style="font-size:44px">🔔</div><h2 style="font-size:18px;margin:10px 0 6px">Notifikasi wajib untuk admin</h2>
+ <p class="muted">Agar Anda otomatis diingatkan jadwal Bapak: malam sebelumnya, pagi hari, 2 jam sebelum kegiatan, serta jadwal pesawat/bus. Cukup sekali di HP ini.</p></div>
+ ${tidakBisa?`<div class="warn">HP/browser ini belum mendukung notifikasi. Buka RASA lewat Chrome (Android) atau pasang di layar utama iPhone (iOS 16.4+).</div><button class="btn o" onclick="LEWAT_PUSH=true;home()">Lanjut sementara</button>`
+ :tolak||(IOS&&!TERPASANG())?`<button class="btn" onclick="vPushPandu(${tolak?1:0})">Lihat cara mengaktifkan</button><button class="btn o" onclick="vWajibPush()">Sudah, cek lagi</button>`
+ :`<button class="btn" onclick="pushNyala()">Aktifkan notifikasi</button>`}<button class="btn o" onclick="keluar()">Keluar</button></div>`)}
 async function pushNyala(){if(DEMO)return toast('Tidak tersedia di mode demo');
  if(!PUSH_ADA())return vPushPandu();
  try{const izin=await Notification.requestPermission();if(izin!=='granted')return vPushPandu(1);
-  toast('Mengaktifkan…');await navigator.serviceWorker.register('sw.js');const reg=await navigator.serviceWorker.ready;
-  const {kunci}=await(await fetch(CONFIG.url+'/functions/v1/kirim-push')).json();
-  const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(kunci)});
-  await pushKirimSub(sub);PUSH_ON=true;await pushTes();home()}catch(e){console.error(e);toast('Belum berhasil: '+errMsg(e))}}
+  toast('Mengaktifkan…');await pushDaftar();await pushTes();home()}catch(e){console.error(e);toast('Belum berhasil: '+errMsg(e))}}
 async function pushTes(){const {error}=await sb.rpc('push_tes');toast(error?errMsg(error):'Notifikasi uji dikirim, tunggu beberapa detik')}
 async function pushMati(diam){try{const sub=await pushSub();if(sub){await sb.rpc('push_hapus',{p_endpoint:sub.endpoint});await sub.unsubscribe()}}catch(e){}PUSH_ON=false;if(!diam){toast('Notifikasi dimatikan di perangkat ini');home()}}
 function vPushPandu(tolak){push(()=>render(bar('Aktifkan notifikasi','Sekali saja di tiap perangkat')+`<div class="w"><div class="card">${tolak?`<b>Izin notifikasi masih ditolak</b><p class="muted" style="margin-top:6px">${IOS?'Buka <b>Pengaturan</b> HP/iPad → <b>Notifikasi</b> → <b>RASA</b> → nyalakan <b>Izinkan Notifikasi</b>, lalu kembali ke sini.':'Ketuk ikon di kiri alamat situs → <b>Izin</b> → <b>Notifikasi</b> → <b>Izinkan</b>, lalu kembali ke sini.'}</p>`
