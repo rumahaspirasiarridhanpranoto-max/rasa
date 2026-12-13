@@ -266,3 +266,23 @@ async function aNomor(head){if(DEMO)return toast('Tidak tersedia di mode demo');
 async function buatOtp(id){try{const r=await rpcN('ganti_nomor_kode',{p_id:id});const ps=`Kode OTP ganti nomor RASA Anda: ${r.kode}\n\nBerlaku 15 menit. Jangan berikan kode ini kepada siapa pun. Abaikan pesan ini bila Anda tidak memintanya.\n\nTim Rumah Aspirasi`;
  $('#ko'+id).innerHTML=`<a class="btn g s" target="_blank" href="${waLink(r.hp,ps)}">${ic('wa',16)} Kirim OTP lewat WhatsApp</a><button class="btn o s" onclick="buatOtp(${id})">Buat kode baru</button>`}catch(e){toast(errMsg(e));aOrang()}}
 async function salinKunci(b){try{await navigator.clipboard.writeText(b.dataset.k);toast('Tersalin. Tempel di aplikasi Kata Sandi')}catch(e){toast('Tidak bisa menyalin. Tekan lama kodenya')}}
+
+/* ---------- Pilihan periode cetak (bulan / tahun / rentang tanggal) ---------- */
+const BLN_P=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const hariIniP=()=>new Date(Date.now()+7*36e5).toISOString().slice(0,10);
+const geserHariP=(s,n)=>{const d=new Date(s+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
+const tglP=s=>{const [y,m,d]=s.split('-');return `${+d} ${BLN_P[+m-1].slice(0,3)} ${y}`};
+function periodeDef(){const t=hariIniP();return {mode:'bulan',bln:t.slice(5,7),thn:t.slice(0,4),dari:t.slice(0,8)+'01',sampai:t}}
+function periode(o){o.mode=o.mode||(o.bln==='semua'?'tahun':'bulan');
+ if(o.mode==='tahun')return {a:`${o.thn}-01-01`,b:`${+o.thn+1}-01-01`,per:'Tahun '+o.thn};
+ if(o.mode==='rentang'){let x=o.dari||hariIniP(),y=o.sampai||x;if(y<x)[x,y]=[y,x];return {a:x,b:geserHariP(y,1),per:x===y?tglP(x):tglP(x)+' s.d. '+tglP(y)}}
+ const b=o.bln==='12'?`${+o.thn+1}-01-01`:`${o.thn}-${String(+o.bln+1).padStart(2,'0')}-01`;return {a:`${o.thn}-${o.bln}-01`,b,per:BLN_P[+o.bln-1]+' '+o.thn}}
+function periodeUI(o,v,ulang){o.mode=o.mode||(o.bln==='semua'?'tahun':'bulan');if(o.bln==='semua')o.bln=hariIniP().slice(5,7);if(!o.dari){const d=periodeDef();o.dari=d.dari;o.sampai=d.sampai}
+ const y=+hariIniP().slice(0,4),th=[];for(let t=y+1;t>=2024;t--)th.push(t);
+ const set=(k,val)=>`${v}.${k}=${val};${ulang}()`,m=[['bulan','Per bulan'],['tahun','Per tahun'],['rentang','Pilih tanggal']];
+ const cepat=[['Hari ini',hariIniP(),hariIniP()],['7 hari terakhir',geserHariP(hariIniP(),-6),hariIniP()],['30 hari terakhir',geserHariP(hariIniP(),-29),hariIniP()]];
+ return `<div class="card"><b>Periode</b><div class="chips" style="margin-top:8px">${m.map(([k,n])=>`<button class="chip ${o.mode===k?'on':''}" onclick="${set('mode',`'${k}'`)}">${n}</button>`).join('')}</div>
+ ${o.mode==='bulan'?`<div class="row" style="margin-top:8px"><select onchange="${v}.bln=this.value">${BLN_P.map((n,i)=>{const x=String(i+1).padStart(2,'0');return `<option value="${x}" ${o.bln===x?'selected':''}>${n}</option>`}).join('')}</select><select onchange="${v}.thn=this.value">${th.map(t=>`<option ${o.thn==t?'selected':''}>${t}</option>`).join('')}</select></div>`:''}
+ ${o.mode==='tahun'?`<select style="margin-top:8px" onchange="${v}.thn=this.value">${th.map(t=>`<option ${o.thn==t?'selected':''}>${t}</option>`).join('')}</select>`:''}
+ ${o.mode==='rentang'?`<div class="row" style="margin-top:8px"><div style="flex:1"><label class="lbl" style="margin-top:0">Dari tanggal</label><input type="date" value="${o.dari}" onchange="${v}.dari=this.value"></div><div style="flex:1"><label class="lbl" style="margin-top:0">Sampai tanggal</label><input type="date" value="${o.sampai}" onchange="${v}.sampai=this.value"></div></div>
+ <div class="chips" style="margin-top:8px">${cepat.map(([n,a,b])=>`<button class="chip ${o.dari===a&&o.sampai===b?'on':''}" onclick="${v}.dari='${a}';${v}.sampai='${b}';${ulang}()">${n}</button>`).join('')}</div>`:''}</div>`}

@@ -202,18 +202,16 @@ async function vCsr(){if(!isMaster())return pop();const ang=await APIP.csr();
 async function simpanCsr(){try{await APIP.setCsr(angkaRp($('#ca').value)||0);toast('Tersimpan');pop()}catch(e){toast(e.message)}}
 
 /* ---------- Cetak rekap (master) ---------- */
-let PRK={bln:String(new Date().getMonth()+1).padStart(2,'0'),thn:String(new Date().getFullYear())};
-function vCetakProposal(){if(!isMaster())return pop();const B=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],y=new Date().getFullYear();
- render(bar('Cetak rekap proposal','PDF, dikelompokkan per kategori')+`<div class="w"><div class="card"><b>Periode</b><div class="row" style="margin-top:8px"><select onchange="PRK.bln=this.value"><option value="semua" ${PRK.bln==='semua'?'selected':''}>Setahun penuh</option>${B.map((n,i)=>{const v=String(i+1).padStart(2,'0');return `<option value="${v}" ${PRK.bln===v?'selected':''}>${n}</option>`}).join('')}</select><select onchange="PRK.thn=this.value">${[y,y-1].map(t=>`<option ${PRK.thn==t?'selected':''}>${t}</option>`).join('')}</select></div></div>
+let PRK={mode:'bulan',bln:String(new Date().getMonth()+1).padStart(2,'0'),thn:String(new Date().getFullYear())};
+function vCetakProposal(){if(!isMaster())return pop();render(bar('Cetak rekap proposal','PDF, dikelompokkan per kategori')+`<div class="w">${periodeUI(PRK,'PRK','vCetakProposal')}
  <button class="btn" onclick="cetakProposal()">🖨️ Buat PDF</button></div>`)}
-function cetakProposal(){return kerja(async()=>{const ps=(await APIP.semua()).filter(p=>{const d=new Date(p.created_at);return String(d.getFullYear())===PRK.thn&&(PRK.bln==='semua'||String(d.getMonth()+1).padStart(2,'0')===PRK.bln)}).reverse();
- const B=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],per=PRK.bln==='semua'?'Tahun '+PRK.thn:B[+PRK.bln-1]+' '+PRK.thn;
+function cetakProposal(){return kerja(async()=>{const {a,b,per}=periode(PRK),ps=(await APIP.semua()).filter(x=>{const t=new Date(new Date(x.created_at).getTime()+7*36e5).toISOString().slice(0,10);return t>=a&&t<b}).reverse();
  const d=await pdfBaru('Rekap Proposal & Undangan',per,true);const tot=ps.filter(p=>['disetujui','sebagian','selesai'].includes(p.status)).reduce((a,p)=>a+(+p.nominal_setuju||0),0);
  para(d,`Jumlah pengajuan: ${ps.length} · Disetujui/diselesaikan: ${ps.filter(p=>['disetujui','sebagian','selesai'].includes(p.status)).length} · Ditolak: ${ps.filter(p=>p.status==='ditolak').length} · Belum diputus: ${ps.filter(p=>!PUTUS.includes(p.status)).length} · Dana disetujui: ${rp(tot)}`,{b:1});
  for(const [k,v] of Object.entries(PJ)){const g=ps.filter(p=>p.jenis===k);if(!g.length)continue;para(d,`${v.n} (${g.length})`,{b:1,s:11});
   tabel(d,{head:[['No','Kode','Masuk','Lembaga','Acara / kegiatan','Tgl acara','Lokasi','Prioritas','Kebutuhan','Disetujui','Status']],body:g.map((p,i)=>[i+1,p.kode,tglp(p.created_at),p.lembaga,p.judul,p.tgl_acara?tglp(p.tgl_acara):'-',(p.kelurahan?p.kelurahan+', ':'')+p.kecamatan,PPRI[p.prioritas][0].replace('⭐ ',''),p.barang||'-',['disetujui','sebagian','selesai'].includes(p.status)&&p.nominal_setuju!=null?rp(p.nominal_setuju):'-',PST[p.status]+(p.status==='ditolak'&&p.alasan?': '+p.alasan:'')])})}
  if(!ps.length)para(d,'Tidak ada pengajuan pada periode ini.');
- kaki(d,'RASA · Rumah Aspirasi Arridhan Pranoto · dokumen internal');siap(d.output('blob'),`Rekap_Proposal_${per.replace(/ /g,'_')}.pdf`)})}
+ kaki(d,'RASA · Rumah Aspirasi Arridhan Pranoto · dokumen internal');siap(d.output('blob'),`Rekap_Proposal_${per.replace(/[ .]+/g,'_')}.pdf`)})}
 
 /* Lembar Excel untuk database lengkap master */
 function lembarProposal(ps,nm){return ['Proposal',[['No','Kode','Masuk','Kategori','Lembaga','Acara / kegiatan','Uraian','Manfaat','Penerima','Tgl acara','Kecamatan','Kelurahan','Alamat','Diminta (Rp)','Barang','Tulisan papan','Penanggung jawab','No HP','Prioritas','Status','Disetujui (Rp)','Alasan / catatan','Diputus','Berkas fisik','Diinput oleh'],

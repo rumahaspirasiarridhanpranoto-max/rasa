@@ -167,18 +167,17 @@ async function simpanSelesaiAg(){const b=event.target;b.disabled=true;b.textCont
  catch(e){toast(e.message);b.disabled=false;b.textContent='Simpan'}}
 
 /* Rekap kegiatan (PDF) — semua aktivitas Bapak terdata */
-let ARK={bln:String(new Date().getMonth()+1).padStart(2,'0'),thn:String(new Date().getFullYear())};
-function vRekapAgenda(){const B=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'],y=new Date().getFullYear();
- render(bar('Rekap kegiatan','Semua agenda, janji temu, undangan')+`<div class="w"><div class="card"><b>Periode</b><div class="row" style="margin-top:8px"><select onchange="ARK.bln=this.value"><option value="semua" ${ARK.bln==='semua'?'selected':''}>Setahun penuh</option>${B.map((n,i)=>{const v=String(i+1).padStart(2,'0');return `<option value="${v}" ${ARK.bln===v?'selected':''}>${n}</option>`}).join('')}</select><select onchange="ARK.thn=this.value">${[y,y-1].map(t=>`<option ${ARK.thn==t?'selected':''}>${t}</option>`).join('')}</select></div></div>
+let ARK={mode:'bulan',bln:String(new Date().getMonth()+1).padStart(2,'0'),thn:String(new Date().getFullYear())};
+function vRekapAgenda(){render(bar('Rekap kegiatan','Semua agenda, janji temu, undangan')+`<div class="w">${periodeUI(ARK,'ARK','vRekapAgenda')}
  <button class="btn" onclick="cetakAgenda()">🖨️ Buat PDF</button></div>`)}
 function cetakAgenda(){return kerja(async()=>{const B=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
- const a=ARK.bln==='semua'?`${ARK.thn}-01-01`:`${ARK.thn}-${ARK.bln}-01`,b=ARK.bln==='semua'?`${+ARK.thn+1}-01-01`:(ARK.bln==='12'?`${+ARK.thn+1}-01-01`:`${ARK.thn}-${String(+ARK.bln+1).padStart(2,'0')}-01`);
- const pjr=await APIPJ.rentang(keISO(a),keISO(b)).catch(()=>[]);const ls=(await APIA.rentang(keISO(a),keISO(b))).filter(x=>x.status!=='batal'),per=ARK.bln==='semua'?'Tahun '+ARK.thn:B[+ARK.bln-1]+' '+ARK.thn;
+ const {a,b,per}=periode(ARK);
+ const pjr=await APIPJ.rentang(keISO(a),keISO(b)).catch(()=>[]);const ls=(await APIA.rentang(keISO(a),keISO(b))).filter(x=>x.status!=='batal');
  const d=await pdfBaru('Rekap Kegiatan Arridhan Pranoto',per+' · Anggota DPRD Kota Binjai',true);
  para(d,Object.entries(AJ).map(([k,v])=>`${v.n}: ${ls.filter(x=>x.jenis===k).length}`).join(' · ')+` · Total: ${ls.length}`,{b:1});
  tabel(d,{head:[['No','Tanggal','Jam','Jenis','Kegiatan','Tempat','Status','Hasil / catatan']],body:ls.map((x,i)=>[i+1,multiHari(x)?rentangTgl(x):tglW(x.mulai,{weekday:'short',day:'numeric',month:'short'}),jamW(x.mulai)+'–'+jamS(x),(AJ[x.jenis]||AJ.lain).n+(x.diwakilkan?' (diwakilkan)':''),x.judul,x.lokasi||'-',AGST[x.status],x.hasil||'-'])});
  if(pjr.length){d._y=(d.lastAutoTable?.finalY||d._y)+8;para(d,`Perjalanan dinas (${pjr.length})`,{b:1,s:11});tabel(d,{head:[['No','Berangkat','Tiba','Kendaraan','Nomor','Rute','Kode booking']],body:pjr.map((p,i)=>[i+1,tglW(p.berangkat,{day:'numeric',month:'short'})+' '+jamW(p.berangkat),p.tiba?tglW(p.tiba,{day:'numeric',month:'short'})+' '+jamW(p.tiba):'-',(MODA[p.moda]||MODA.lain)[1],p.nomor||'-',p.dari+' → '+p.ke,p.booking||'-'])})}
- if(!ls.length)para(d,'Tidak ada kegiatan pada periode ini.');kaki(d,'RASA · Rumah Aspirasi Arridhan Pranoto · dokumen internal');siap(d.output('blob'),`Rekap_Kegiatan_${per.replace(/ /g,'_')}.pdf`)})}
+ if(!ls.length)para(d,'Tidak ada kegiatan pada periode ini.');kaki(d,'RASA · Rumah Aspirasi Arridhan Pranoto · dokumen internal');siap(d.output('blob'),`Rekap_Kegiatan_${per.replace(/[ .]+/g,'_')}.pdf`)})}
 
 function pjItem(x){const m=MODA[x.moda]||MODA.lain;return `<div class="card li" style="border-left:4px solid #0ea5e9;background:#f0f9ff" onclick="push(()=>${x.agenda_id?`vAgenda(${x.agenda_id})`:`vPerjalananForm(null,${x.id})`})"><div><p class="k">${m[0]} ${jamW(x.berangkat)}${x.tiba?' → tiba '+(kunciTgl(x.tiba)!==kunciTgl(x.berangkat)?tglW(x.tiba,{day:'numeric',month:'short'})+' ':'')+jamW(x.tiba):''} · ${m[1]}</p><h3>${esc(x.dari)} → ${esc(x.ke)}</h3><p>${[x.nomor,x.booking?'Kode booking '+x.booking:''].filter(Boolean).map(esc).join(' · ')}</p></div></div>`}
 
