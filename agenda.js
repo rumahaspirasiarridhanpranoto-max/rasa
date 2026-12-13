@@ -21,7 +21,7 @@ const hariIniW=()=>kunciTgl(new Date());
 const jamS=x=>x.tanpa_selesai?'selesai':jamW(x.selesai);
 const akhirPekan=d=>[0,6].includes(new Date(d+'T12:00:00+07:00').getUTCDay());
 const MODA={pesawat:['✈️','Pesawat'],bus:['🚌','Bus'],kereta:['🚆','Kereta'],kapal:['⛴️','Kapal'],mobil:['🚗','Mobil'],lain:['🧭','Lainnya']};
-const multiHari=x=>kunciTgl(x.mulai)!==kunciTgl(x.selesai)&&!x.tanpa_selesai;
+const multiHari=x=>kunciTgl(x.mulai)!==kunciTgl(x.selesai);
 const rentangTgl=x=>tglW(x.mulai,{day:'numeric',month:'short'})+' – '+tglW(x.selesai,{day:'numeric',month:'short'});
 const diHari=(x,d)=>new Date(x.mulai)<new Date(keISO(tambahHari(d,1)))&&new Date(x.selesai)>new Date(keISO(d));
 const PENUH='Jadwal sedang penuh, mohon ganti hari untuk diajukan.';
@@ -86,7 +86,7 @@ function aItemAgenda(x,d){const j=AJ[x.jenis]||AJ.lain,mh=multiHari(x),ke=mh&&d?
 
 let AGF={};
 async function vAgendaForm(id){let x={jenis:'rapat_dprd',tgl:AGT||hariIniW(),jm:'09:00',js:'11:00'};
- if(id){const a=await APIA.satu(id);x={...a,tgl:kunciTgl(a.mulai),tgl2:a.tanpa_selesai?kunciTgl(a.mulai):kunciTgl(a.selesai),jm:jamW(a.mulai),js:jamW(a.selesai)}}
+ if(id){const a=await APIA.satu(id);x={...a,tgl:kunciTgl(a.mulai),tgl2:kunciTgl(a.selesai),jm:jamW(a.mulai),js:jamW(a.selesai)}}
  AGF={...x,_id:id};
  render(bar(id?'Ubah agenda':'Input agenda',id?esc(x.judul):'Rapat, kunker, kegiatan, dll.')+`<div class="w">
  <div class="card"><b>Jenis</b><div class="chips" style="margin-top:10px">${Object.entries(AJ).filter(([k])=>k!=='janji'&&(k!=='undangan'||x.jenis==='undangan')).map(([k,v])=>`<span class="chip ${x.jenis===k?'on':''}" onclick="pilih(this);AGF.jenis='${k}'">${v.n}</span>`).join('')}</div>
@@ -95,11 +95,11 @@ async function vAgendaForm(id){let x={jenis:'rapat_dprd',tgl:AGT||hariIniW(),jm:
  <div class="row"><div style="flex:1"><label class="lbl">Tanggal mulai</label><input id="ag_tgl" type="date" value="${x.tgl}" onchange="if(!$('#ag_tgl2').value||$('#ag_tgl2').value<this.value)$('#ag_tgl2').value=this.value"></div><div style="flex:1"><label class="lbl">Sampai tanggal</label><input id="ag_tgl2" type="date" value="${x.tgl2||x.tgl}"></div></div>
  <p class="muted" style="margin-top:6px">Untuk dinas luar kota beberapa hari, isi tanggal pulang. Janji temu tertutup selama tanggal itu.</p>
  <div class="row"><div style="flex:1"><label class="lbl">Mulai</label><input id="ag_jm" type="time" value="${x.jm}"></div><div style="flex:1" id="ag_jsw" ${x.tanpa_selesai?'hidden':''}><label class="lbl">Selesai</label><input id="ag_js" type="time" value="${x.tanpa_selesai?'':x.js}"></div></div>
- <label class="chk" style="margin-top:10px"><input type="checkbox" id="ag_ts" ${x.tanpa_selesai?'checked':''} onchange="$('#ag_jsw').hidden=this.checked"><span><b>Waktu selesai belum pasti</b><br><small class="muted">Janji temu ditutup sejak jam mulai sampai akhir hari. Warga melihat: "${PENUH}"</small></span></label>
+ <label class="chk" style="margin-top:10px"><input type="checkbox" id="ag_ts" ${x.tanpa_selesai?'checked':''} onchange="$('#ag_jsw').hidden=this.checked"><span><b>Waktu selesai belum pasti</b><br><small class="muted">Janji temu ditutup sejak jam mulai sampai akhir hari di <b>Sampai tanggal</b> (24 jam penuh bila lebih dari 1 hari). Warga melihat: "${PENUH}"</small></span></label>
  <label class="lbl">Catatan (opsional)</label><textarea id="ag_catatan" placeholder="Pakaian, siapa yang mendampingi, berkas yang dibawa">${esc(x.catatan||'')}</textarea></div>
  <div id="ag_cek"></div><button class="btn" onclick="simpanAgenda()">Simpan agenda</button></div>`)}
 async function simpanAgenda(paksa){const g=AGF,d=$('#ag_tgl').value,jm=$('#ag_jm').value,ts=$('#ag_ts').checked,js=ts?'23:59':$('#ag_js').value,judul=$('#ag_judul').value.trim();
- if(!judul)return toast('Isi judul kegiatan');if(!d||!jm||!js)return toast(ts?'Isi tanggal dan jam mulai':'Isi tanggal dan jam, atau centang "waktu selesai belum pasti"');const d2=ts?d:($('#ag_tgl2').value||d);if(d2<d)return toast('Tanggal selesai tidak boleh sebelum tanggal mulai');const a=keISO(d,jm),b=keISO(d2,js);if(new Date(b)<=new Date(a))return toast('Waktu selesai harus setelah waktu mulai');
+ if(!judul)return toast('Isi judul kegiatan');if(!d||!jm||!js)return toast(ts?'Isi tanggal dan jam mulai':'Isi tanggal dan jam, atau centang "waktu selesai belum pasti"');const d2=$('#ag_tgl2').value||d;if(d2<d)return toast('Tanggal selesai tidak boleh sebelum tanggal mulai');const a=keISO(d,jm),b=keISO(d2,js);if(new Date(b)<=new Date(a))return toast('Waktu selesai harus setelah waktu mulai');
  if(!paksa){let ls=[],jt=[];try{[ls,jt]=await Promise.all([APIA.rentang(keISO(tambahHari(d,-14)),keISO(tambahHari(d2,1))),APIJ.semua()])}catch(e){}
   const bt=bentrok(a,b,ls,g._id).filter(x=>x.jenis!=='janji');
   const jb=jt.filter(j=>J_AKTIF.includes(j.status)&&new Date(j.mulai)<new Date(b)&&new Date(j.selesai)>new Date(a)&&!(g.janji_id&&j.id==g.janji_id));
@@ -112,7 +112,7 @@ async function simpanAgenda(paksa){const g=AGF,d=$('#ag_tgl').value,jm=$('#ag_jm
 let AGC=null;
 async function vAgenda(id){let x,pj=[];try{[x,pj]=await Promise.all([APIA.satu(id),APIPJ.agenda(id)])}catch(e){return toast(e.message)}AGC=x;const j=AJ[x.jenis]||AJ.lain,buka=x.status==='terjadwal';
  render(bar(j.n,tglW(x.mulai,{weekday:'long',day:'numeric',month:'long'}))+`<div class="w"><div class="card" style="border-left:4px solid ${j.c}">
- <div class="li" style="cursor:default"><div><p class="k">${multiHari(x)?tglW(x.mulai,{weekday:'short',day:'numeric',month:'short'})+' '+jamW(x.mulai)+' – '+tglW(x.selesai,{weekday:'short',day:'numeric',month:'short'})+' '+jamW(x.selesai):jamW(x.mulai)+'–'+jamS(x)+(x.tanpa_selesai?'':' WIB')}${x.diwakilkan?' · diwakilkan':''}</p><h3>${esc(x.judul)}</h3></div><span class="pill ${ACLS[x.status]}">${AGST[x.status]}</span></div>
+ <div class="li" style="cursor:default"><div><p class="k">${multiHari(x)?tglW(x.mulai,{weekday:'short',day:'numeric',month:'short'})+' '+jamW(x.mulai)+' – '+tglW(x.selesai,{weekday:'short',day:'numeric',month:'short'})+(x.tanpa_selesai?' (selesai belum pasti)':' '+jamW(x.selesai)):jamW(x.mulai)+'–'+jamS(x)+(x.tanpa_selesai?'':' WIB')}${x.diwakilkan?' · diwakilkan':''}</p><h3>${esc(x.judul)}</h3></div><span class="pill ${ACLS[x.status]}">${AGST[x.status]}</span></div>
  ${x.lokasi?`<p style="margin-top:6px">📍 ${esc(x.lokasi)}</p>`:''}${x.catatan?`<p class="muted" style="margin-top:6px">${esc(x.catatan)}</p>`:''}
  ${x.hasil?`<div class="note" style="margin:10px 0 0"><b>Hasil / catatan:</b> ${esc(x.hasil)}</div>`:''}
  ${x.fotoUrl?.length?`<div class="g2" style="margin-top:10px">${x.fotoUrl.map(u=>`<a href="${u}" target="_blank"><img src="${u}" style="width:100%;border-radius:10px;aspect-ratio:4/3;object-fit:cover"></a>`).join('')}</div>`:''}</div>
@@ -122,7 +122,7 @@ async function vAgenda(id){let x,pj=[];try{[x,pj]=await Promise.all([APIA.satu(i
  ${buka?`<button class="btn o" onclick="keKalender()">${ic('cal',18)} Simpan ke kalender HP</button>`:''}
  ${x.proposal_id?`<button class="btn o" onclick="push(()=>vProposalAdmin(${x.proposal_id}))">📄 Buka proposal undangannya</button>`:''}
  ${x.janji_id?`<button class="btn o" onclick="push(()=>vJanjiAdmin(${x.janji_id}))">🤝 Buka janji temunya</button>`:''}
- ${buka&&x.tanpa_selesai?`<div class="note">Janji temu hari ini ditutup sampai kegiatan ini ditandai selesai.</div>`:''}${buka&&!x.janji_id?`<button class="btn g" onclick="push(vAgendaSelesai)">✓ Tandai selesai & catat hasil</button><button class="btn o" onclick="push(()=>vAgendaForm(${x.id}))">Ubah waktu / detail</button><button class="btn r" onclick="batalAgenda()">Batalkan agenda</button>`:''}
+ ${buka&&x.tanpa_selesai?`<div class="note">Janji temu ditutup ${multiHari(x)?'sampai '+tglW(x.selesai,{weekday:'long',day:'numeric',month:'long'})+' (seharian penuh)':'hari ini'}, atau sampai kegiatan ini ditandai selesai.</div>`:''}${buka&&!x.janji_id?`<button class="btn g" onclick="push(vAgendaSelesai)">✓ Tandai selesai & catat hasil</button><button class="btn o" onclick="push(()=>vAgendaForm(${x.id}))">Ubah waktu / detail</button><button class="btn r" onclick="batalAgenda()">Batalkan agenda</button>`:''}
  ${x.status==='selesai'&&!x.janji_id&&!x.proposal_id?`<button class="btn o" onclick="push(vAgendaSelesai)">Perbarui catatan hasil</button>`:''}</div>`)}
 async function batalAgenda(){if(!confirm('Batalkan agenda ini?'))return;try{await APIA.simpan({status:'batal'},AGC.id);toast('Agenda dibatalkan');pop()}catch(e){toast(e.message)}}
 function keKalender(){const x=AGC,f=t=>new Date(t).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');

@@ -59,8 +59,8 @@ begin
   if not public.is_tim() then
     if not (extract(isodow from p_tgl)::int in (select jsonb_array_elements_text(c->'hari')::int)) then return; end if;
     if p_tgl > (now() at time zone tz)::date + coalesce((c->>'maks_hari')::int,30) then return; end if;
-    select count(*) into n from public.janji_temu where status in ('menunggu','disetujui','diubah') and not tanpa_janji
-      and (mulai at time zone tz)::date = p_tgl and (p_kecuali_janji is null or id <> p_kecuali_janji);
+    select count(*) into n from public.janji_temu jt where jt.status in ('menunggu','disetujui','diubah') and not jt.tanpa_janji
+      and (jt.mulai at time zone tz)::date = p_tgl and (p_kecuali_janji is null or jt.id <> p_kecuali_janji);
     if n >= coalesce((c->>'maks_per_hari')::int, 3) then return; end if;
   end if;
   for s in select * from jsonb_array_elements(c->'sesi') loop
