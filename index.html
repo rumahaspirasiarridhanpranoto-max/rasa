@@ -127,6 +127,8 @@ const CONFIG = { url: 'https://fzkrlpyzlsurddluyucu.supabase.co', key: 'sb_publi
 const ALAMAT_RA = 'Rumah Aspirasi, Jl. Masjid Baiturrahman No. 22, Berngam, Binjai Kota';
 const WA_RASA_DEF='08132600811',waRasa=()=>String((PENG.kontak&&PENG.kontak.wa)||WA_RASA_DEF).replace(/\D/g,''),waRasaFmt=()=>waRasa().replace(/^(\d{4})(\d{4})(\d+)$/,'$1-$2-$3');
 const waRasaUrl=t=>'https://wa.me/62'+waRasa().replace(/^0/,'')+(t?'?text='+encodeURIComponent(t):'');
+const sigWa=()=>`\n\nWhatsApp resmi RASA: ${waRasaFmt()}. Simpan nomor ini; kabar resmi dari Tim Rumah Aspirasi hanya lewat nomor tersebut.`;
+const kartuWaResmi=(t,lbl)=>`<div class="card"><b>📱 Simpan WhatsApp resmi RASA</b><p class="muted" style="margin:4px 0 8px">Nomor <b>${waRasaFmt()}</b> adalah satu-satunya WhatsApp resmi Tim Rumah Aspirasi. Pertanyaan soal pengajuan, kirim ke nomor ini. Waspadai nomor lain yang mengatasnamakan Rumah Aspirasi.</p>${tombolWa(t,lbl)}</div>`;
 const tombolWa=(t,lbl)=>`<a class="btn g" style="display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none" href="${waRasaUrl(t)}" target="_blank" rel="noopener">💬 ${lbl||'Chat WhatsApp Rumah Aspirasi'}</a>`;
 const TIKTOK='rumahaspirasi_arridhan',TT_URL='https://www.tiktok.com/@'+TIKTOK;
 
@@ -190,6 +192,12 @@ const AKTIF=['diterima','diverifikasi','kurang','diteruskan','diproses'];
 /* ---------- Lapisan data ---------- */
 const DEMO=!CONFIG.url;
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem('rasa_'+k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem('rasa_'+k,JSON.stringify(v))}catch(e){}}};
+/* Kirim WhatsApp lewat aplikasi WhatsApp Business RASA (pengaturan per perangkat, khusus tim) */
+const timWa=()=>ME&&['relawan','admin','master'].includes(ME.role)&&ME.status==='aktif';
+const waPakaiRasa=()=>!!LS.get('wa_rasa',false)&&timWa(),isAndroid=()=>/Android/i.test(navigator.userAgent);
+const keIntentBisnis=u=>{try{const x=new URL(u);const ph=x.pathname.replace(/\D/g,''),t=x.searchParams.get('text');return 'intent://send?phone='+ph+(t?'&text='+encodeURIComponent(t):'')+'#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url='+encodeURIComponent(u)+';end'}catch(e){return u}};
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href^="https://wa.me/"]');if(!a||!waPakaiRasa()||!isAndroid())return;e.preventDefault();location.href=keIntentBisnis(a.href)},true);
+function aturWaRasa(el){const on=!LS.get('wa_rasa',false);LS.set('wa_rasa',on);el.querySelector('small').textContent=on?'AKTIF · tombol WhatsApp membuka WhatsApp Business RASA':'Mati · tombol WhatsApp membuka WhatsApp biasa';toast(on?(isAndroid()?'Pesan akan dikirim lewat WhatsApp Business RASA':'Hanya berlaku di HP Android'):'Kembali ke WhatsApp biasa')}
 let sb=null;
 const nowISO=()=>new Date().toISOString();
 const API={
@@ -398,7 +406,7 @@ function vPanduan(){LS.set('panduan_'+ME.id,1);
  <div class="step"><div class="n">1</div><div><b>Pilih layanan</b><span>Urus dokumen, lapor lampu atau jalan, dan lainnya.</span></div></div>
  <div class="step"><div class="n">2</div><div><b>Isi & kirim</b><span>Foto, alamat, dan ceritakan singkat. Tidak perlu pandai mengetik.</span></div></div>
  <div class="step"><div class="n">3</div><div><b>Pantau di HP</b><span>Kabar perkembangan muncul di menu Notifikasi dan lewat WhatsApp dari tim.</span></div></div></div>
- <div class="info">${ic('info',18)}<span>Bingung? Hubungi relawan kecamatan Anda atau datang ke ${ALAMAT_RA}.</span></div>
+ <div class="info">${ic('info',18)}<span>Bingung? Chat WhatsApp resmi RASA <b>${waRasaFmt()}</b> (simpan nomornya), hubungi relawan kecamatan Anda, atau datang ke ${ALAMAT_RA}.</span></div>
  <button class="btn" onclick="go('home')">Mulai</button></div>`)}
 /* Dukcapil */
 let DOK={},FOTO=[],LOK=null;
@@ -423,7 +431,7 @@ async function vStatusWarga(id){const {l,log,cat}=await API.detail(id);if(isTim(
  <div class="tl" style="margin-top:14px">${steps.map((x,i)=>{const done=!!x.d;const now=x.s===cur||(cur==='diproses'&&x.s==='diteruskan');return `<div class="st ${done?(now&&cur!=='selesai'?'now':'done'):''}"><div class="dot">${done?'✓':''}</div><div><b>${x.s==='diteruskan'&&l.dinas?'Diteruskan ke '+esc(l.dinas):STL[x.s]}</b><p>${x.g?tgl(x.g.created_at):x.d?'Selesai':x.s==='selesai'?'Kami kabari lewat WhatsApp':'Menunggu'}</p></div></div>`}).join('')}</div></div>
  ${last?`<div class="card"><b>Catatan dari tim</b><p style="margin-top:6px">${esc(last.catatan)}</p></div>`:''}
  ${l.kategori==='dukcapil'?`<div class="card"><b>Ambil di</b><p class="muted" style="margin-top:4px">${ALAMAT_RA}, dengan membawa nomor tiket dan KK asli, atau tunggu arahan WhatsApp dari tim untuk bertemu di tempat lain.</p></div>`:''}
- ${l.foto?.length?`<div class="card"><b>Foto</b><div class="ph">${l.foto.map(f=>`<img src="${f}">`).join('')}</div></div>`:''}</div>`)}
+ ${l.foto?.length?`<div class="card"><b>Foto</b><div class="ph">${l.foto.map(f=>`<img src="${f}">`).join('')}</div></div>`:''}${!isTim()?kartuWaResmi(`Halo Tim Rumah Aspirasi, saya ${ME.nama||''}. Saya ingin bertanya tentang pengajuan nomor tiket ${l.kode}.`,'Tanya soal tiket ini via WhatsApp'):''}</div>`)}
 
 async function vLaporanSaya(f){f=f||STACK._f||'aktif';STACK._f=f;const all=await API.laporanSaya(ME.id);
  const ak=all.filter(l=>AKTIF.includes(l.status)),se=all.filter(l=>!AKTIF.includes(l.status));const ls=f==='aktif'?ak:f==='selesai'?se:all;
@@ -482,7 +490,7 @@ async function aReset(pid){const r=(await API.daftarReset()).find(x=>x.profile.i
  <a class="btn g s" target="_blank" href="https://wa.me/62${String(u.hp).replace(/^0/,'')}">${ic('wa',16)} Hubungi lewat WhatsApp</a>
  <div id="pinbox"></div><button class="btn" id="bp" onclick="doReset()">Buat PIN sementara</button></div>`);RCUR=u}
 let RCUR=null;
-async function doReset(){const pid=RCUR.id,hp=RCUR.hp,nama=RCUR.nama;try{const pin=await API.pinSementara(pid);const msg=encodeURIComponent(`Halo ${nama}, ini Tim Rumah Aspirasi. PIN sementara RASA Anda: ${pin}. Masuk dengan nomor ${hp} lalu buat PIN baru. Jangan bagikan PIN ini kepada siapa pun.`);
+async function doReset(){const pid=RCUR.id,hp=RCUR.hp,nama=RCUR.nama;try{const pin=await API.pinSementara(pid);const msg=encodeURIComponent(`Halo ${nama}, ini Tim Rumah Aspirasi. PIN sementara RASA Anda: ${pin}. Masuk dengan nomor ${hp} lalu buat PIN baru. Jangan bagikan PIN ini kepada siapa pun.`+sigWa());
  $('#bp').remove();$('#pinbox').innerHTML=`<div class="card" style="text-align:center;margin-top:12px"><p class="muted">PIN sementara</p><p style="font-size:30px;font-weight:800;letter-spacing:6px">${pin}</p></div><a class="btn g" target="_blank" href="https://wa.me/62${hp.replace(/^0/,'')}?text=${msg}">${ic('wa',18)} Kirim PIN lewat WhatsApp</a>`}catch(e){toast(e.message)}}
 async function aUbah(id){const r=(await API.daftarPerubahan()).find(x=>x.id===id);if(!r)return pop();const u=r.profile;UBAH_CUR=u;const url=await API.dokUrl(r.dok_path);
  const L={nama:'Nama',nik:'NIK',no_kk:'No. KK',kecamatan:'Kecamatan',kelurahan:'Kelurahan',alamat:'Alamat'};
@@ -824,6 +832,7 @@ async function kirimLapor(k){const f=FORM[k],jenis=$('#jn .on').textContent,judu
 async function kirim(b,r){b.disabled=true;b.textContent='Mengirim…';
  try{if(BANTU){const lb=await API.kirimBantu(BANTU,r);return selesaiBantu(lb)}const l=await API.kirim(ME.id,r);STACK=[];TAB='laporan';
   render(`<div class="hdr">${brand()}</div><div class="w"><div class="card" style="text-align:center;padding:28px 16px"><div style="width:56px;height:56px;border-radius:50%;background:var(--gl);color:var(--g);display:grid;place-items:center;margin:0 auto">${ic('check',30)}</div><h2 style="font-size:18px;margin:12px 0 4px">Terkirim</h2><p class="muted">Nomor tiket</p><p style="font-size:24px;font-weight:800;color:var(--b)">${l.kode}</p><p class="muted" style="margin-top:8px">Tim akan memeriksa dalam 1×24 jam. Pantau di menu Laporan saya.</p></div>
+  ${kartuWaResmi(`Halo Tim Rumah Aspirasi, saya ${ME.nama||''}. Saya baru mengirim pengajuan dengan nomor tiket ${l.kode}.`,'Chat WhatsApp resmi RASA')}
   <button class="btn" onclick="push(()=>vStatus(${l.id}))">Pantau status</button><button class="btn o" onclick="go('home')">Kembali ke beranda</button></div>`)}
  catch(e){toast(errMsg(e));b.disabled=false;b.textContent='Kirim'}}
 
@@ -842,6 +851,7 @@ function vAkun(){setTimeout(isiMisi,0);if(ME.role==='master')setTimeout(isiMaste
  <div class="up li" onclick="push(()=>vGantiPin())"><div class="nm">Ganti PIN<small>Ubah PIN untuk masuk</small></div>${ic('chev')}</div>
  <div class="up li" onclick="push(vGantiHp)"><div class="nm">Ganti nomor WhatsApp<small>Perlu kode OTP dari tim lewat WhatsApp</small></div>${ic('chev')}</div>
  ${w?`<div class="up li" onclick="push(vPerbaruiData)"><div class="nm">Perbarui data diri<small>Nama, NIK, alamat, kelurahan · diperiksa tim</small></div>${ic('chev')}</div>`:''}
+ ${timWa()?`<div class="up li" onclick="aturWaRasa(this)"><div class="nm">Kirim lewat WhatsApp RASA (HP ini)<small>${LS.get('wa_rasa',false)?'AKTIF · tombol WhatsApp membuka WhatsApp Business RASA':'Mati · tombol WhatsApp membuka WhatsApp biasa'}</small></div>${ic('wa',18)}</div>`:''}
  ${isStaf()?`<div class="up li" onclick="push(vPanduanTim)"><div class="nm">Video tutorial tim<small>Cara kerja sesuai peran Anda</small></div>${ic('chev')}</div>`:''}
  ${!isTim()&&F('janji')!=='mati'&&bolehK(ME,'janji')?`<div class="up li" onclick="push(vJanjiSaya)"><div class="nm">Janji temu dengan Bapak<small>Ajukan & pantau janji temu</small></div>${ic('chev')}</div>`:''}
  ${F('news')!=='mati'?`<div class="up li" onclick="push(vNews)"><div class="nm">News update TikTok<small>Postingan terbaru @${TIKTOK}</small></div>${ic('chev')}</div>`:''}
@@ -1231,7 +1241,7 @@ function vBantuLayanan(){if(!BANTU)return pop();const pd=BANTU.jenis_warga==='pe
  ${(sh('dukcapil')&&bolehB('dukcapil'))||lap.length||(F('ambulans')!=='mati'&&bolehB('ambulans'))?'':'<div class="card empty">Belum ada layanan yang dibuka untuk kelompok warga ini.</div>'}
  <button class="btn o" onclick="BANTU=null;go('home')">Batal</button></div>`)}
 function selesaiBantu(l){const B=BANTU;
- const pesan=`Halo ${B.mode==='langsung'?B.nama:''}, ini Tim Rumah Aspirasi. Pengajuan Anda sudah kami terima dengan nomor tiket ${l.kode}. Kami kabari perkembangannya. Layanan ini GRATIS.`;
+ const pesan=`Halo ${B.mode==='langsung'?B.nama:''}, ini Tim Rumah Aspirasi. Pengajuan Anda sudah kami terima dengan nomor tiket ${l.kode}. Kami kabari perkembangannya. Layanan ini GRATIS.`+sigWa();
  render(`<div class="hdr">${brand()}</div><div class="w"><div class="card" style="text-align:center;padding:28px 16px"><div style="width:56px;height:56px;border-radius:50%;background:var(--gl);color:var(--g);display:grid;place-items:center;margin:0 auto">${ic('check',30)}</div>
  <h2 style="font-size:18px;margin:12px 0 4px">Tercatat</h2><p class="muted">Nomor tiket</p><p style="font-size:28px;font-weight:800;color:var(--b)">${l.kode}</p>
  <p class="muted" style="margin-top:8px">${B.mode==='akun'?'Laporan juga muncul di akun RASA warga.':'Tuliskan nomor tiket ini di kertas untuk warga, agar bisa ditanyakan saat datang lagi.'}</p></div>
@@ -1301,8 +1311,8 @@ function vNews(){
 (async()=>{try{await API.init();await API.pengaturan();ME=await API.me()}catch(e){console.error(e);if(!DEMO){render('<div class="w"><div class="card" style="text-align:center"><b>Tidak ada koneksi internet</b><p class="muted">Periksa data/WiFi lalu coba lagi.</p><button class="btn" onclick="location.reload()">Coba lagi</button></div></div>');return}}
  await pushCek();await home();bukaTujuan();if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{})})();
 </script>
-<script src="cetak.js?v=26"></script>
-<script src="proposal.js?v=26"></script>
-<script src="agenda.js?v=39"></script>
+<script src="cetak.js?v=27"></script>
+<script src="proposal.js?v=27"></script>
+<script src="agenda.js?v=40"></script>
 </body>
 </html>

@@ -274,7 +274,7 @@ async function simpanTamu(){if(!TM.u)return toast('Cari akun tamu dulu');const b
 
 function waJanji(j){const w=`${tglW(j.mulai)} pukul ${jamW(j.mulai)} WIB`,nm=j.tamu_nama||j.pemohon?.nama||'';let t=`Assalamualaikum ${nm}. `;
  t+=j.status==='diubah'?`Mohon maaf, karena ada agenda mendadak, janji temu dengan Bapak Arridhan Pranoto (${j.kode}) kami pindahkan ke ${w}.`:j.status==='ditolak'||j.status==='batal'?`Mohon maaf, janji temu ${j.kode} belum dapat dilaksanakan${j.alasan?' karena '+j.alasan.charAt(0).toLowerCase()+j.alasan.slice(1):''}. Silakan ajukan waktu lain.`:`Janji temu dengan Bapak Arridhan Pranoto (${j.kode}) terjadwal ${w}.`;
- if(J_AKTIF.includes(j.status))t+=' Tempat: Rumah Aspirasi, Jl. Masjid Baiturrahman No. 22, Berngam, Binjai Kota.';return t+'\n\n— Tim Rumah Aspirasi'}
+ if(J_AKTIF.includes(j.status))t+=' Tempat: Rumah Aspirasi, Jl. Masjid Baiturrahman No. 22, Berngam, Binjai Kota.';return t+'\n\n— Tim Rumah Aspirasi'+(typeof sigWa==='function'?sigWa():'')}
 async function ubahJanji(st,mulai,alasan){try{await APIJ.ubah(JC.id,st,mulai,alasan);toast('Tersimpan');const id=JC.id;STACK.pop();push(()=>vJanjiAdmin(id))}catch(e){toast(errA(e))}}
 let JG={};
 async function vJanjiGeser(segar){const j=JC;if(!segar)JG={tgl:kunciTgl(j.mulai),slot:null,ket:'Bapak ada agenda mendadak'};

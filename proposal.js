@@ -175,7 +175,7 @@ function waKabar(p){const k=PKEP(p.jenis),nm=p.kontak_nama||p.lembaga;let t=`Ass
  else if(p.jenis==='undangan')t+=p.status==='sebagian'?'Insyaallah Bapak akan diwakilkan oleh tim Rumah Aspirasi.':'Insyaallah Bapak akan hadir.';
  else if(p.jenis==='papan_bunga')t+='Papan bunga dari Bapak Arridhan Pranoto akan kami kirimkan.';
  else t+=`Alhamdulillah, pengajuan disetujui${p.nominal_setuju?' sebesar '+rp(p.nominal_setuju):''}. Tim kami akan menghubungi untuk penyerahan.`;
- return `https://wa.me/62${String(p.kontak_hp).replace(/^0/,'').replace(/^62/,'')}?text=${encodeURIComponent(t+'\n\n— Tim Rumah Aspirasi')}`}
+ return `https://wa.me/62${String(p.kontak_hp).replace(/^0/,'').replace(/^62/,'')}?text=${encodeURIComponent(t+'\n\n— Tim Rumah Aspirasi'+(typeof sigWa==='function'?sigWa():''))}`}
 
 let PALASAN='';
 function vPutusP(st){const p=PCUR,k=PKEP(p.jenis),dana=['dana','pembangunan'].includes(p.jenis)&&['disetujui','sebagian'].includes(st);
