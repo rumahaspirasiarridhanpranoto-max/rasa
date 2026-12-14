@@ -118,6 +118,26 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--b);border-color:
 .sw{position:relative;width:46px;height:26px;flex:none;display:inline-block}.sw input{opacity:0;width:0;height:0}.sw i{position:absolute;inset:0;background:#cfd6e6;border-radius:99px;transition:.2s;cursor:pointer}.sw i:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}.sw input:checked+i{background:var(--g)}.sw input:checked+i:before{transform:translateX(20px)}
 video.tut{width:100%;border-radius:12px;background:#000;margin-top:8px;max-height:70vh}
 
+.kaca{--kg:rgba(255,255,255,.14);--kb:rgba(255,255,255,.35)}
+body:has(.kaca),#app:has(.kaca){background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='70' viewBox='0 0 120 70'%3E%3Cg fill='none' stroke-width='5' opacity='.13'%3E%3Cpath d='M10 40 L35 25 L60 40' stroke='%23f5b800'/%3E%3Cpath d='M0 55 L35 35 L70 55' stroke='%238fb4ff'/%3E%3Cpath d='M70 15 L95 0 L120 15' stroke='%238fb4ff'/%3E%3C/g%3E%3C/svg%3E") 0 0/120px 70px,radial-gradient(circle at 90% 30%,rgba(120,150,255,.45) 0,transparent 40%),radial-gradient(circle at 5% 65%,rgba(245,184,0,.22) 0,transparent 35%),linear-gradient(180deg,#344cb8 0%,#2a3d9e 50%,#1b2770 100%);background-attachment:fixed;background-color:#2a3d9e}
+.kaca .hdr{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 90' preserveAspectRatio='xMidYMax slice'%3E%3Cg fill='%232b41a6'%3E%3Cpath d='M10 60 V40 L30 25 L50 40 V60Z'/%3E%3Crect x='55' y='30' width='34' height='30'/%3E%3Cpath d='M100 60 V38 h50 V60Z'/%3E%3Cpath d='M100 38 Q125 5 150 38Z'/%3E%3Crect x='123' y='2' width='3' height='12'/%3E%3Crect x='158' y='12' width='8' height='48'/%3E%3Cpath d='M157 12 l5 -8 l5 8Z'/%3E%3Crect x='175' y='22' width='40' height='38'/%3E%3Cpath d='M222 60 V42 L245 28 L268 42 V60Z'/%3E%3Ccircle cx='290' cy='38' r='14'/%3E%3Crect x='288' y='45' width='4' height='15'/%3E%3Crect x='310' y='30' width='28' height='30'/%3E%3Cpath d='M345 60 V44 L365 32 L385 44 V60Z'/%3E%3Ccircle cx='395' cy='44' r='10'/%3E%3C/g%3E%3C/svg%3E") center 40px/100% 120px no-repeat;padding-bottom:6px}
+.gratis-k{align-self:flex-start;background:var(--y);color:var(--t);border-radius:999px;padding:6px 12px;font-size:11.5px;font-weight:800}
+.asri-cari{margin-top:6px;background:#fff;border-radius:24px;padding:10px 10px 10px 16px;display:flex;gap:10px;align-items:center;color:var(--m);font-size:14px;box-shadow:0 4px 14px rgba(0,0,30,.25);cursor:pointer}
+.asri-cari .e{font-size:18px}.asri-cari .t{flex:1}.asri-cari .go{background:var(--b);color:#fff;border-radius:50%;width:32px;height:32px;display:grid;place-items:center;font-size:14px}
+.pintas{display:flex;gap:8px;margin-top:10px}
+.pintas button{flex:1;background:none;border:0;color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0}
+.pintas .kc{position:relative;width:60px;height:60px;border-radius:20px;background:var(--kg);border:1px solid var(--kb);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 8px 20px rgba(0,0,40,.35);display:grid;place-items:center;font-size:27px}
+.pintas .kc i{position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);background:var(--y);color:var(--t);font-style:normal;font-size:9px;font-weight:800;padding:2px 6px;border-radius:99px;white-space:nowrap}
+.kaca .sec{color:#fff}
+.kaca .doc,.kaca .tile{background:var(--kg)!important;border:1px solid var(--kb)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 8px 22px rgba(0,0,30,.3);color:#fff}
+.kaca .doc .ic{background:rgba(255,255,255,.22);color:#fff}
+.kaca .tile .ic{box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 6px 14px rgba(0,0,0,.25)}
+.kaca .tile span{color:rgba(255,255,255,.75)}
+.kaca .muted{color:rgba(255,255,255,.72)}
+.kaca .card{color:var(--t)}.kaca .card .muted{color:var(--m)}
+.kaca .info{background:rgba(255,255,255,.9)}
+#app:has(.kaca) .nav{background:rgba(20,30,90,.6);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid rgba(255,255,255,.2)}
+#app:has(.kaca) .nav button{color:rgba(255,255,255,.7)}#app:has(.kaca) .nav button.on{color:#fff}
 </style>
 </head>
 <body>
@@ -765,24 +785,31 @@ async function home(){
 function wargaHome(){
  const pd=ME.jenis_warga==='pendatang',sh=k=>F(k)!=='mati'&&bolehK(ME,k),d=pd?[['Pindah',DUK.Pindah]]:Object.entries(DUK);
  const t=[['lampu','bulb','#f5b800','Lampu jalan mati','Foto, alamat, titik lokasi','#fff8df','#f0d070'],['lingkungan','road','#13897b','Jalan & lingkungan','Jalan rusak, banjir, sampah','#fff','var(--l)'],['bansos','heart','#24a06b','Bansos & BPJS','Bantuan berhenti, BPJS nonaktif','#fff','var(--l)'],['pelayanan','flag','#c0302b','Pelayanan publik','Dipersulit, diminta biaya','#fdecec','#f3c2c0']].filter(x=>sh(x[0]));
- const q=[['usulan','up','var(--bl)','Usulan pembangunan'],['reses','users','var(--yl)','Reses DPRD']].filter(x=>sh(x[0]));
+ const q=[['usulan','up','Usulan'],['reses','users','Reses DPRD']].filter(x=>sh(x[0])&&F(x[0])==='aktif');
  const sg=(PENG.segera||[]);
- render(`<div class="hdr tall"><div class="brand"><img src="logo.png" alt="Logo"><div><b class="n">RASA</b><small><b>R</b>umah <b>AS</b>pirasi <b>A</b>rridhan</small></div><button class="pillbtn" onclick="push(vPanduan)">${ic('play',14)} Tutorial</button></div>
- <h1>${pd?'Halo, '+esc(ME.nama.split(' ')[0]):'Warga bersuara, kami bergerak'}</h1><p>${pd?'Akses pendatang Kota Binjai. Layanan yang dibuka untuk Anda:':'Unggah persyaratan atau laporan, tim kami teruskan ke instansi terkait.'}</p><div class="gratis">GRATIS — LAPORKAN JIKA ADA YANG MEMINTA UANG</div></div>
- <div class="w lift">${q.length?`<div class="quick">${q.map(([k,i,bg,n])=>`<button style="background:${bg}" class="${F(k)==='segera'?'soon':''}" onclick="${F(k)==='segera'?`push(()=>vSegera('${n}'))`:`segera('${n}')`}">${ic(i,18)} ${n}</button>`).join('')}</div>`:''}
- ${sh('ambulans')?`<div class="amb ${F('ambulans')==='segera'?'soon':''}" onclick="${F('ambulans')==='segera'?`push(()=>vSegera('Ambulans gratis','Antar-jemput pasien ke rumah sakit, gratis untuk warga Kota Binjai.'))`:'push(vAmbulans)'}"><div class="ic">${ic('amb',22)}</div><div style="flex:1"><b>Ambulans gratis</b><span>Antar-jemput pasien ke rumah sakit${F('ambulans')==='segera'?' · segera hadir':''}</span></div>${ic('chev')}</div>`:''}
- ${sh('janji')?kartuJanji():''}
- ${F('news')!=='mati'?kartuNews():''}
+ const pin=[];
+ if(sh('ambulans'))pin.push(['🚑','Ambulans',F('ambulans')==='segera'?"push(()=>vSegera('Ambulans gratis','Antar-jemput pasien ke rumah sakit, gratis untuk warga Kota Binjai.'))":'push(vAmbulans)',F('ambulans')==='segera']);
+ if(sh('janji'))pin.push(['📅','Janji temu',F('janji')==='segera'?"push(()=>vSegera('Janji temu','Atur waktu bertemu Bapak Arridhan Pranoto di Rumah Aspirasi.'))":'push(vJanjiSaya)',F('janji')==='segera']);
+ pin.push(['📄','Laporan saya',"go('laporan')",false]);
+ if(F('news')!=='mati')pin.push(['🎵','News','push(vNews)',false]);
+ q.forEach(([k,i,n])=>pin.push(['📌',n,`segera('${n}')`,false]));
+ render(`<div class="kaca"><div class="hdr"><div class="brand"><img src="logo.png" alt="Logo"><div><b class="n">RASA</b><small><b>R</b>umah <b>AS</b>pirasi <b>A</b>rridhan</small></div><button class="pillbtn" onclick="push(vPanduan)">${ic('play',14)} Tutorial</button></div>
+ <h1>${pd?'Halo, '+esc(ME.nama.split(' ')[0]):'Warga bersuara, kami bergerak'}</h1>${pd?'<p>Akses pendatang Kota Binjai. Layanan yang dibuka untuk Anda:</p>':''}
+ <div class="gratis-k">✓ GRATIS · Laporkan bila ada yang meminta uang</div>
+ ${typeof vAsri==='function'?`<div class="asri-cari" onclick="push(vAsri)"><span class="e">💬</span><span class="t">Tanya ASRI: syarat KTP, status tiket…</span><span class="go">➤</span></div>`:''}
+ <div class="pintas">${pin.map(([e,n,fn,soon])=>`<button onclick="${fn}"><span class="kc">${e}${soon?'<i>Segera</i>':''}</span>${n}</button>`).join('')}</div></div>
+ <div class="w">
  ${sh('dukcapil')?`<h3 class="sec">Urus dokumen Dukcapil</h3><div class="g3">${d.map(([n,v])=>`<div class="doc ${F('dukcapil')==='segera'?'soon':''}" onclick="${F('dukcapil')==='segera'?`push(()=>vSegera('Urus dokumen Dukcapil'))`:`push(()=>vDukcapil('${n}'))`}"><div class="ic">${ic(v.i)}</div>${n}</div>`).join('')}</div>`:''}
  ${t.length?`<h3 class="sec">Laporkan masalah</h3><div class="g2">${t.map(([k,i,c,n,s,bg,bd])=>`<div class="tile ${F(k)==='segera'?'soon':''}" style="background:${bg};border-color:${bd}" onclick="${F(k)==='segera'?`push(()=>vSegera('${n}'))`:`push(()=>vLapor('${k}'))`}"><div class="ic" style="background:${c}">${ic(i)}</div><b>${n}</b><span>${s}</span></div>`).join('')}</div>`:''}
  ${sg.length?`<h3 class="sec">Segera hadir</h3>${sg.map(s=>`<div class="card"><span class="pill menunggu">Segera hadir</span><h3 style="font-size:14.5px;margin-top:6px">${esc(s.judul)}</h3>${s.ket?`<p class="muted">${esc(s.ket)}</p>`:''}</div>`).join('')}`:''}
  ${pd?`<div class="info">${ic('info',18)}<span>Setelah KTP/KK Anda resmi pindah ke Kota Binjai, ajukan <b>Perbarui data diri</b> di menu Akun agar layanan lain terbuka.</span></div>`:''}
- <p class="muted" style="margin-top:16px;text-align:center">Inisiatif Bapak Arridhan Pranoto, Anggota DPRD Kota Binjai. Bukan layanan resmi pemerintah. Tidak semua masalah dapat langsung selesai.</p></div>`+navW())}
+ <p class="muted" style="margin-top:16px;text-align:center">Inisiatif Bapak Arridhan Pranoto, Anggota DPRD Kota Binjai. Bukan layanan resmi pemerintah. Tidak semua masalah dapat langsung selesai.</p></div>`+'</div>'+navW())}
 function homePendatang(){const sh=k=>F(k)!=='mati'&&bolehK(ME,k);
  const it=[['lampu','bulb','#f5b800','Lampu jalan mati','Di lingkungan tempat tinggal Anda',"push(()=>vLapor('lampu'))"],['dukcapil','arrow','#344cb8','Mau pindah ke Binjai','Bantuan surat pindah datang',"push(()=>vDukcapil('Pindah','Pindah datang'))"],['pelayanan','flag','#c0302b','Masalah yang saya alami di Binjai','Pelayanan publik yang menyangkut Anda',"push(()=>vLapor('pelayanan'))"],['janji','cal','#7c3aed','Janji temu dengan Bapak','Pilih jam kosong untuk bertemu',"push(vJanjiSaya)"]].filter(x=>sh(x[0]));
  render(`<div class="hdr tall"><div class="brand"><img src="logo.png" alt="Logo"><div><b class="n">RASA</b><small><b>R</b>umah <b>AS</b>pirasi <b>A</b>rridhan</small></div></div>
  <h1>Halo, ${esc(ME.nama.split(' ')[0])}</h1><p>Akses pendatang Kota Binjai. Layanan yang tersedia untuk Anda:</p><div class="gratis">GRATIS — LAPORKAN JIKA ADA YANG MEMINTA UANG</div></div>
  <div class="w lift">${it.map(([k,i,c,n,s,fn])=>`<div class="card li ${F(k)==='segera'?'soon':''}" onclick="${F(k)==='segera'?`push(()=>vSegera('${n}'))`:fn}"><div style="display:flex;gap:12px;align-items:center"><div class="ic" style="width:40px;height:40px;border-radius:10px;background:${c};color:#fff;display:grid;place-items:center;flex:none">${ic(i)}</div><div><h3>${n}</h3><p>${s}</p></div></div>${ic('chev')}</div>`).join('')||'<div class="card empty">Layanan untuk pendatang sedang tidak tersedia.</div>'}
+ ${typeof kartuAsri==='function'?kartuAsri():''}
  <div class="info">${ic('info',18)}<span>Setelah KTP/KK Anda resmi pindah ke Kota Binjai, ajukan <b>Perbarui data diri</b> di menu Akun agar semua layanan terbuka.</span></div></div>`+navW())}
 function vNonaktif(){render(`<div class="hdr">${brand()}</div><div class="w"><div class="card" style="text-align:center;padding:28px 16px"><div style="font-size:44px">⏸️</div><h2 style="font-size:18px;margin:10px 0 6px">Akun tim dinonaktifkan</h2><p class="muted">${esc(ME.alasan||'Hubungi admin pusat Rumah Aspirasi.')}</p></div><button class="btn o" onclick="keluar()">Keluar</button></div>`)}
 
@@ -1314,5 +1341,6 @@ function vNews(){
 <script src="cetak.js?v=27"></script>
 <script src="proposal.js?v=27"></script>
 <script src="agenda.js?v=40"></script>
+<script src="asri.js?v=2"></script>
 </body>
 </html>
