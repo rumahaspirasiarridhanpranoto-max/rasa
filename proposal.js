@@ -200,22 +200,22 @@ function vPutusP(st){const p=PCUR,k=PKEP(p.jenis),dana=PCSR.includes(p.jenis)&&[
 async function doPutusP(st,paksa){const p=PCUR,c=$('#pc').value.trim(),n=$('#pn')?angkaRp($('#pn').value):null;
  if(st==='ditolak'&&!c)return toast('Pilih atau tulis alasan');if(['kurang'].includes(st)&&!c)return toast('Tulis berkas yang kurang');if($('#pn')&&n==null)return toast('Isi nominal yang disetujui');
  try{const r=await APIP.ubah(p.id,st,c,n,paksa);
-  if(String(r).startsWith('CSR_HABIS')){const s=+r.split(':')[1]||0;$('#pcsr').innerHTML=`<div class="warn"><b>Dana CSR bulan ini tidak cukup.</b> Sisa ${rp(s)}, sedangkan yang akan disetujui ${rp(n)}.</div>
+  if(/^(CSR_HABIS|SALDO_KURANG)/.test(String(r))){const s=+r.split(':')[1]||0,kas=String(r).startsWith('SALDO');$('#pcsr').innerHTML=`<div class="warn"><b>${kas?'Saldo kas CSR tidak cukup.':'Dana CSR bulan ini tidak cukup.'}</b> ${kas?'Saldo':'Sisa'} ${rp(s)}, sedangkan yang akan disetujui ${rp(n)}.</div>
    <button class="btn r" onclick="tolakCsr()">Tolak: dana CSR bulan ini habis</button>${s>0?`<button class="btn y" onclick="$('#pn').value='${s.toLocaleString('id-ID')}';doPutusP('sebagian')">Setujui sebagian ${rp(s)}</button>`:''}<button class="btn o" onclick="doPutusP('${st}',true)">Tetap setujui (melebihi batas)</button>`;return}
   toast('Tersimpan');STACK.pop();STACK.pop();push(()=>vProposalAdmin(p.id))}catch(e){toast(errP(e))}}
 const ALASAN_NILAI=['Pengaju minta tambahan','Harga barang/papan naik','Kebutuhan bertambah','Dikurangi','Salah input'];
-async function vNilai(){const p=PCUR;if(!isMaster())return pop();const [ps,ang]=await Promise.all([APIP.semua().catch(()=>[]),APIP.csr().catch(()=>0)]),lama=+p.nominal_setuju||0,sisa=ang?ang-terpakai(ps.filter(x=>x.id!=p.id)):null;
+async function vNilai(){const p=PCUR;if(!isMaster())return pop();const [ps,ang,ks]=await Promise.all([APIP.semua().catch(()=>[]),APIP.csr().catch(()=>0),APIP.kas().catch(()=>[])]),lama=+p.nominal_setuju||0,lain=ps.filter(x=>x.id!=p.id),sisa=ang?ang-terpakai(lain):null,masuk=masukTotal(ks);NSALDO=masuk?masuk-pakaiTotal(lain):null;
  render(bar(p.nominal_setuju==null?'Isi nilai':'Ubah nilai',p.kode+' · '+esc(p.lembaga))+`<div class="w">
  <div class="card"><p class="k">Nilai sekarang</p><h3>${p.nominal_setuju==null?'Belum diisi':rp(p.nominal_setuju)}</h3>
  <label class="lbl">Nilai baru</label><input id="nv" inputmode="numeric" oninput="fmtRp(this);cekNilai()" value="${p.nominal_setuju?Number(p.nominal_setuju).toLocaleString('id-ID'):''}" placeholder="Rp">
- <div id="nbeda" class="muted" style="margin-top:6px"></div></div>
+ <div id="nbeda" class="muted" style="margin-top:6px"></div><div id="nsal" style="margin-top:6px"></div></div>
  <div class="card"><b>Alasan perubahan</b><div class="chips" style="margin-top:10px">${ALASAN_NILAI.map(a=>`<span class="chip" onclick="pilih(this);$('#nc').value=this.textContent">${a}</span>`).join('')}</div>
  <label class="lbl">Catatan (opsional)</label><textarea id="nc" placeholder="Mis. panitia minta tambahan untuk konsumsi"></textarea>
  <p class="muted" style="margin-top:6px">Perubahan tercatat di riwayat proposal (nilai lama → baru), hanya terlihat oleh tim.</p></div>
  ${sisa!=null?`<div class="note" id="nsisa" data-s="${sisa}">Sisa dana CSR bulan ini (tanpa proposal ini): <b>${rp(Math.max(sisa,0))}</b></div>`:''}
  <button class="btn g" onclick="simpanNilai()">Simpan</button><button class="btn o" onclick="pop()">Batal</button></div>`);NLAMA=lama;cekNilai()}
-let NLAMA=0;
-function cekNilai(){const n=angkaRp($('#nv').value),e=$('#nbeda'),s=$('#nsisa');if(!e)return;e.innerHTML=n==null||!NLAMA?'':n>NLAMA?`<span style="color:var(--r)">Bertambah ${rp(n-NLAMA)}</span>`:n<NLAMA?`<span style="color:var(--g)">Berkurang ${rp(NLAMA-n)}</span>`:'Tidak berubah';
+let NLAMA=0,NSALDO=null;
+function cekNilai(){const n=angkaRp($('#nv').value),e=$('#nbeda'),s=$('#nsisa'),k=$('#nsal');if(!e)return;if(k)k.innerHTML=NSALDO==null?'':`<div class="${n!=null&&n>NSALDO?'warn':'note'}">Saldo kas CSR (tanpa proposal ini): <b>${NSALDO<0?'−':''}${rp(Math.abs(NSALDO))}</b>${n!=null&&n>NSALDO?`<br>Nilai baru membuat saldo minus ${rp(n-NSALDO)}.`:''}</div>`;e.innerHTML=n==null||!NLAMA?'':n>NLAMA?`<span style="color:var(--r)">Bertambah ${rp(n-NLAMA)}</span>`:n<NLAMA?`<span style="color:var(--g)">Berkurang ${rp(NLAMA-n)}</span>`:'Tidak berubah';
  if(s){const sisa=+s.dataset.s;s.className=n!=null&&n>sisa?'warn':'note';s.innerHTML=`Sisa dana CSR bulan ini (tanpa proposal ini): <b>${rp(Math.max(sisa,0))}</b>`+(n!=null&&n>sisa?`<br>Nilai baru melebihi sisa dana sebesar <b>${rp(n-sisa)}</b>. Tetap bisa disimpan.`:'')}}
 async function simpanNilai(){const p=PCUR,n=angkaRp($('#nv').value),c=$('#nc').value.trim();if(n==null)return toast('Isi nilai baru');if(n===NLAMA&&p.nominal_setuju!=null)return toast('Nilai tidak berubah');
  try{await APIP.biaya(p.id,n,c);toast('Nilai tersimpan, dana CSR diperbarui');STACK.pop();STACK.pop();push(()=>vProposalAdmin(p.id))}catch(e){toast(errP(e))}}

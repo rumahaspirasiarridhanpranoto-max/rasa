@@ -1,0 +1,2 @@
+-- RASA · Persetujuan dicek terhadap saldo kas CSR (17 Des 2026)
+-- Isi: fungsi proposal_ubah + cek SALDO_KURANG (lihat riwayat chat); dijalankan via Supabase MCP
