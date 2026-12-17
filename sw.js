@@ -1,4 +1,4 @@
-const C='rasa-v45';const F=['./','index.html','cetak.js?v=27','proposal.js?v=27','agenda.js?v=40','asri.js?v=2','logo.png','icon-192.png','manifest.json'];
+const C='rasa-v46';const F=['./','index.html','cetak.js?v=27','proposal.js?v=28','agenda.js?v=40','asri.js?v=2','logo.png','icon-192.png','manifest.json'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x))))));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||!e.request.url.startsWith(self.location.origin)||e.request.url.includes('/video/'))return;e.respondWith(fetch(e.request,{cache:'no-cache'}).then(r=>{if(r.ok&&r.status===200){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r}).catch(()=>caches.match(e.request)))});

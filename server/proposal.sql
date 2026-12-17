@@ -98,7 +98,7 @@ begin
   if p_status not in ('diterima','ditinjau','kurang','ditahan','disetujui','sebagian','ditolak','selesai') then raise exception 'STATUS_SALAH'; end if;
   if p_status in ('disetujui','sebagian','ditolak','selesai') and not public.is_master() then raise exception 'KHUSUS_MASTER'; end if;
   if p_status = 'ditolak' and coalesce(trim(p_catatan),'') = '' then raise exception 'ALASAN_WAJIB'; end if;
-  if p_status in ('disetujui','sebagian') and r.jenis in ('dana','pembangunan') then
+  if p_status in ('disetujui','sebagian') and r.jenis in ('dana','pembangunan','papan_bunga') then
     if p_nominal is null then raise exception 'NOMINAL_WAJIB'; end if;
     select per_bulan into ang from public.csr_anggaran where id = 1;
     select coalesce(sum(nominal_setuju),0) into pakai from public.proposal
