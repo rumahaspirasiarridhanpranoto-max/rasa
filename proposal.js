@@ -44,10 +44,16 @@ const APIP={
   const {data,error}=await sb.from('proposal').insert({...r,dokumen,pengaju_id:ME.id}).select().single();if(error)throw Error(errP(error));return data},
  async ubah(id,status,catatan,nominal,paksa){if(DEMO){const ls=LS.get('proposal',[]),p=ls.find(x=>x.id==id);if(['disetujui','sebagian','ditolak','selesai'].includes(status)&&!isMaster())throw Error('KHUSUS_MASTER');if(['disetujui','sebagian'].includes(status)&&PCSR.includes(p.jenis)){const a=LS.get('csr',0),u=terpakai(ls.filter(x=>x.id!=id));if(a&&u+nominal>a&&!paksa)return 'CSR_HABIS:'+Math.max(a-u,0)}Object.assign(p,{status,alasan:catatan||p.alasan,nominal_setuju:['disetujui','sebagian'].includes(status)?nominal:p.nominal_setuju,prioritas:status==='ditahan'?'ditahan':status==='diterima'&&p.prioritas==='ditahan'?(p.manfaat==='pribadi'?'biasa':'utama'):p.prioritas,diputus_at:['disetujui','sebagian','ditolak'].includes(status)?nowISO():p.diputus_at});p.riwayat.push({status,catatan,t:nowISO()});LS.set('proposal',ls);return 'ok'}const {data,error}=await sb.rpc('proposal_ubah',{p_id:id,p_status:status,p_catatan:catatan||null,p_nominal:nominal??null,p_paksa:!!paksa});if(error)throw Error(errP(error));return data},
  async biaya(id,nominal,catatan){if(DEMO){const ls=LS.get('proposal',[]),p=ls.find(x=>x.id==id),lama=p.nominal_setuju;p.nominal_setuju=nominal;p.riwayat.push({status:p.status,catatan:(lama==null?'Nilai dicatat '+rp(nominal):'Nilai diubah '+rp(lama)+' → '+rp(nominal))+(catatan?': '+catatan:''),t:nowISO(),tim:true});LS.set('proposal',ls);return 'ok'}const {data,error}=await sb.rpc('proposal_biaya',{p_id:id,p_nominal:nominal,p_catatan:catatan||null});if(error)throw Error(errP(error));return data},
+ async kas(){if(DEMO)return LS.get('csr_kas',[]);const {data,error}=await sb.from('csr_masuk').select('*').order('tanggal',{ascending:false}).order('id',{ascending:false});if(error)throw Error(errMsg(error));return data||[]},
+ async tambahKas(r){if(DEMO){const ls=LS.get('csr_kas',[]);ls.unshift({...r,id:Date.now(),created_at:nowISO()});LS.set('csr_kas',ls);return}const {error}=await sb.from('csr_masuk').insert(r);if(error)throw Error(errMsg(error))},
+ async hapusKas(id){if(DEMO)return LS.set('csr_kas',LS.get('csr_kas',[]).filter(x=>x.id!=id));const {error}=await sb.from('csr_masuk').delete().eq('id',id);if(error)throw Error(errMsg(error))},
  async csr(){if(DEMO)return LS.get('csr',0);const {data}=await sb.from('csr_anggaran').select('per_bulan').eq('id',1).maybeSingle();return +(data?.per_bulan||0)},
  async setCsr(v){if(DEMO)return LS.set('csr',v);const {error}=await sb.from('csr_anggaran').update({per_bulan:v,diubah:new Date().toISOString()}).eq('id',1);if(error)throw Error(errMsg(error))}
 };
 const PCSR=['dana','pembangunan','papan_bunga'];
+const P_PAKAI=p=>['disetujui','sebagian','selesai'].includes(p.status)&&p.nominal_setuju!=null;
+const pakaiTotal=ps=>ps.filter(P_PAKAI).reduce((a,p)=>a+(+p.nominal_setuju||0),0);
+const masukTotal=ks=>ks.reduce((a,k)=>a+(+k.nominal||0),0);
 const terpakai=ps=>ps.filter(p=>['disetujui','sebagian','selesai'].includes(p.status)&&blnIniP(p.diputus_at)).reduce((a,p)=>a+(+p.nominal_setuju||0),0);
 
 /* ---------- Warga: menu proposal ---------- */
@@ -120,15 +126,14 @@ async function vProposalStatus(id){let p;try{p=await APIP.detail(id)}catch(e){re
 
 /* ---------- Admin & master ---------- */
 let FPR='utama',FPJ='semua';
-async function aProposal(){let ps=[],ang=0;try{[ps,ang]=await Promise.all([APIP.semua(),APIP.csr()])}catch(e){toast(e.message)}
+async function aProposal(){let ps=[],ang=0,ks=[];try{[ps,ang,ks]=await Promise.all([APIP.semua(),APIP.csr(),APIP.kas().catch(()=>[])])}catch(e){toast(e.message)}
  const buka=ps.filter(p=>P_BUKA.includes(p.status)),cnt=k=>k==='putus'?ps.filter(p=>PUTUS.includes(p.status)).length:k==='ditahan'?ps.filter(p=>p.status==='ditahan').length:buka.filter(p=>p.prioritas===k).length;
  let ls=FPR==='putus'?ps.filter(p=>PUTUS.includes(p.status)):FPR==='ditahan'?ps.filter(p=>p.status==='ditahan'):buka.filter(p=>p.prioritas===FPR);
  if(FPJ!=='semua')ls=ls.filter(p=>p.jenis===FPJ);
  if(FPR!=='putus')ls.sort((a,b)=>(a.tgl_acara||'9999')<(b.tgl_acara||'9999')?-1:(a.tgl_acara||'9999')>(b.tgl_acara||'9999')?1:new Date(a.created_at)-new Date(b.created_at));
- const pk=terpakai(ps),sisa=ang-pk,bln=new Date().toLocaleDateString('id-ID',{month:'long',year:'numeric'});
+ const bln=new Date().toLocaleDateString('id-ID',{month:'long',year:'numeric'});
  render(`<div class="adm"><h1>Proposal & undangan</h1><small>${buka.length} menunggu · ${ps.filter(p=>p.status==='ditahan').length} ditahan</small></div><div class="w">${typeof subKantor==='function'?subKantor('proposal',0,buka.filter(p=>p.prioritas!=='ditahan').length):''}
- <div class="card"><div class="li" style="cursor:default"><div><p class="k">Dana CSR · ${bln}</p>${ang?`<h3 style="color:${sisa<=0?'var(--r)':'var(--g)'}">Sisa ${rp(Math.max(sisa,0))}</h3><p>Terpakai ${rp(pk)} dari ${rp(ang)}</p>`:`<h3>Belum ada batas</h3><p>Terpakai ${rp(pk)} bulan ini</p>`}</div>${isMaster()?`<button class="btn o s" style="width:auto;margin:0;padding:8px 12px" onclick="push(vCsr)">Atur</button>`:''}</div>
- ${ang?`<div class="bars" style="margin-top:8px"><div class="r" style="cursor:default"><div class="t" style="flex:1"><i style="width:${Math.min(100,pk/ang*100)}%;background:${sisa<=0?'var(--r)':'var(--g)'}"></i></div></div></div>${sisa<=0?'<p class="muted" style="margin-top:6px">Dana bulan ini habis. Proposal dana yang masih masuk bisa ditolak dengan alasan dana CSR habis.</p>':''}`:''}</div>
+ ${kartuCsr(ps,ks,ang)}
  <div class="row" style="margin:0 0 12px"><button class="btn y s" style="margin:0" onclick="push(()=>vProposalBaru('dana'))">+ Input proposal</button>${isMaster()?`<button class="btn o s" style="margin:0" onclick="push(vCetakProposal)">🖨️ Cetak rekap</button>`:''}</div>
  <div class="chips" style="margin-bottom:8px">${[['utama','⭐ Prioritas'],['biasa','Biasa'],['ditahan','Ditahan'],['putus','Sudah diputus']].map(([k,n])=>`<span class="chip ${FPR===k?'on':''}" onclick="FPR='${k}';aProposal()">${n} (${cnt(k)})</span>`).join('')}</div>
  <div class="chips" style="margin-bottom:12px">${[['semua','Semua kategori'],...Object.entries(PJ).map(([k,v])=>[k,v.n.split(' /')[0]])].map(([k,n])=>`<span class="chip ${FPJ===k?'on':''}" onclick="FPJ='${k}';aProposal()">${n}</span>`).join('')}</div>
@@ -144,7 +149,7 @@ async function vProposalAdmin(id){let p,ps=[];try{[p,ps]=await Promise.all([APIP
  const h=sisaHari(p.tgl_acara),flag=[];
  if(p.kecamatan!=='Binjai Kota')flag.push('Lokasi di luar Kecamatan Binjai Kota');if(PJ[p.jenis].h&&h!=null&&h<PJ[p.jenis].h)flag.push(h<0?'Tanggal acara sudah lewat':`Diajukan mepet (H-${h})`);
  if(dibantu.length)flag.push(`Sudah dibantu ${dibantu.length}× tahun ini`);if(p.manfaat==='pribadi'&&p.jenis!=='papan_bunga'&&p.jenis!=='undangan')flag.push('Untuk kepentingan pribadi');
- const ang=await APIP.csr().catch(()=>0),sisa=ang?ang-terpakai(ps):null,dana=PCSR.includes(p.jenis);
+ const [ang,ksD]=await Promise.all([APIP.csr().catch(()=>0),APIP.kas().catch(()=>null)]),sisa=ang?ang-terpakai(ps):null,dana=PCSR.includes(p.jenis),saldoK=ksD?masukTotal(ksD)-pakaiTotal(ps):null;
  const msr=p.serah&&typeof urlSerah==='function'?await urlSerah(p.serah).catch(()=>({})):{};
  if(p.jenis==='undangan'&&p.tgl_acara&&P_BUKA.concat('ditahan').includes(p.status)&&typeof APIA!=='undefined'){const m0=keISO(p.tgl_acara,p.waktu_acara||'09:00'),m1=new Date(+new Date(m0)+72e5).toISOString();const bt=bentrok(m0,m1,await APIA.rentang(keISO(p.tgl_acara),keISO(tambahHari(p.tgl_acara,1))).catch(()=>[]));if(bt.length)flag.push('Bentrok agenda: '+bt.map(x=>jamW(x.mulai)+' '+x.judul).join(', '))}
  const pg=p.pengaju||{},nmP=p.langsung?esc(p.kontak_nama||''):tutup(pg.nama)?'<span class="mask">••••••</span>':esc(pg.nama||p.kontak_nama||'');
@@ -165,6 +170,7 @@ async function vProposalAdmin(id){let p,ps=[];try{[p,ps]=await Promise.all([APIP
  <div class="card"><b>Riwayat lembaga ini</b>${lain.length?lain.slice(0,6).map(x=>`<div class="up li" onclick="push(()=>vProposalAdmin(${x.id}))"><div class="nm">${x.kode} · ${esc(x.judul)}<small>${tglp(x.created_at)} · ${PST[x.status]}${x.nominal_setuju?' · '+rp(x.nominal_setuju):''}</small></div></div>`).join(''):'<p class="muted" style="margin-top:6px">Belum pernah mengajukan sebelumnya.</p>'}</div>
  <div class="card"><b>Perjalanan</b>${(p.riwayat||[]).map(r=>`<div class="step"><div class="n">•</div><div><b>${PST[r.status]||r.status}</b><span>${r.catatan?esc(r.catatan)+' · ':''}${tgl(r.t)}</span></div></div>`).join('')}</div>
  ${dana&&sisa!=null?`<div class="${sisa<=0?'warn':'note'}">Sisa dana CSR bulan ini: <b>${rp(Math.max(sisa,0))}</b></div>`:''}
+ ${dana&&saldoK!=null&&!['disetujui','sebagian','selesai'].includes(p.status)?`<div class="${saldoK<=0?'warn':'note'}">Saldo kas CSR: <b>${saldoK<0?'−':''}${rp(Math.abs(saldoK))}</b></div>`:''}
  ${P_BUKA.includes(p.status)||p.status==='ditahan'?`<b class="sec" style="display:block;margin:6px 0">Saring (admin)</b><div class="row">
   ${p.status!=='ditinjau'?`<button class="btn o s" onclick="push(()=>vPutusP('ditinjau'))">✓ Sudah ditinjau</button>`:''}
   <button class="btn o s" onclick="push(()=>vPutusP('kurang'))">Berkas kurang</button>
@@ -215,8 +221,37 @@ async function simpanNilai(){const p=PCUR,n=angkaRp($('#nv').value),c=$('#nc').v
  try{await APIP.biaya(p.id,n,c);toast('Nilai tersimpan, dana CSR diperbarui');STACK.pop();STACK.pop();push(()=>vProposalAdmin(p.id))}catch(e){toast(errP(e))}}
 async function tolakCsr(){try{await APIP.ubah(PCUR.id,'ditolak','Dana CSR bulan ini telah habis');toast('Ditolak: dana CSR habis');const id=PCUR.id;STACK.pop();STACK.pop();push(()=>vProposalAdmin(id))}catch(e){toast(errP(e))}}
 
+function kartuCsr(ps,ks,ang){const pk=terpakai(ps),tot=pakaiTotal(ps),masuk=masukTotal(ks),saldo=masuk-tot,sisa=ang-pk,bln=new Date().toLocaleDateString('id-ID',{month:'long',year:'numeric'}),mas=isMaster();
+ return `<div class="card"><p class="k">Kas dana CSR</p><h3 style="color:${saldo<0?'var(--r)':'var(--g)'}">Saldo ${saldo<0?'−':''}${rp(Math.abs(saldo))}</h3>
+ <div class="li" style="cursor:default;padding:8px 0 0"><div><p class="k">Pemakaian ${bln}</p><b>${rp(pk)}</b>${ang?` <span class="muted">dari batas ${rp(ang)}</span>`:''}</div></div>
+ ${ang?`<div class="bars" style="margin-top:6px"><div class="r" style="cursor:default"><div class="t" style="flex:1"><i style="width:${Math.min(100,pk/ang*100)}%;background:${sisa<=0?'var(--r)':'var(--g)'}"></i></div></div></div>${sisa<=0?'<p class="muted" style="margin-top:6px">Batas bulan ini sudah tercapai.</p>':''}`:''}
+ <div class="li" style="cursor:default;padding:8px 0 0"><div><p class="k">Total pemakaian</p><b>${rp(tot)}</b></div><div style="text-align:right"><p class="k">Total dana masuk</p><b>${rp(masuk)}</b></div></div>
+ ${saldo<0?'<p class="muted" style="margin-top:6px;color:var(--r)">Pemakaian melebihi dana yang dicatat masuk. Tambahkan dana CSR atau periksa catatannya.</p>':''}
+ <div class="row" style="margin-top:10px">${mas?`<button class="btn g s" style="margin:0" onclick="push(vTambahKas)">+ Tambah dana</button>`:''}<button class="btn o s" style="margin:0" onclick="push(vKas)">Riwayat kas</button>${mas?`<button class="btn o s" style="margin:0" onclick="push(vCsr)">Batas</button>`:''}</div></div>`}
+const SUMBER_KAS=['CSR PT Reka Cipta Inovasi','Dana pribadi','Lainnya'];
+function vTambahKas(){if(!isMaster())return pop();const hari=new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+ render(bar('Tambah dana CSR','Dicatat sebagai dana masuk')+`<div class="w"><div class="card">
+ <label class="lbl" style="margin-top:0">Jumlah</label><input id="kn" inputmode="numeric" oninput="fmtRp(this)" placeholder="Rp">
+ <label class="lbl">Tanggal</label><input id="kt" type="date" value="${hari}" max="${hari}">
+ <label class="lbl">Sumber dana</label><div class="chips" style="margin-top:6px">${SUMBER_KAS.map(a=>`<span class="chip" onclick="pilih(this);$('#ks').value=this.textContent==='Lainnya'?'':this.textContent;$('#ks').focus()">${a}</span>`).join('')}</div>
+ <input id="ks" placeholder="Contoh: CSR PT Reka Cipta Inovasi" style="margin-top:8px">
+ <label class="lbl">Catatan (opsional)</label><textarea id="kc" placeholder="Mis. alokasi CSR Desember"></textarea>
+ <p class="muted" style="margin-top:6px">Hanya tim (admin & master) yang bisa melihat kas ini.</p></div>
+ <button class="btn g" onclick="simpanKas()">Simpan</button><button class="btn o" onclick="pop()">Batal</button></div>`)}
+async function simpanKas(){const n=angkaRp($('#kn').value),t=$('#kt').value,sb_=$('#ks').value.trim(),c=$('#kc').value.trim();if(!n)return toast('Isi jumlah dana');if(!t)return toast('Pilih tanggal');if(!sb_)return toast('Isi sumber dana');
+ try{await APIP.tambahKas({nominal:n,tanggal:t,sumber:sb_,catatan:c||null});toast('Dana CSR ditambahkan');pop()}catch(e){toast(e.message)}}
+let KFIL='semua';
+async function vKas(){let ps=[],ks=[];try{[ps,ks]=await Promise.all([APIP.semua(),APIP.kas()])}catch(e){return toast(e.message)}const mas=isMaster();
+ const mut=[...ks.map(k=>({m:1,t:k.tanggal,n:+k.nominal,j:k.sumber,c:k.catatan,id:k.id})),...ps.filter(P_PAKAI).map(p=>({m:0,t:(p.diputus_at||p.updated_at||'').slice(0,10),n:+p.nominal_setuju,j:p.kode+' · '+PJ[p.jenis].n.split(' /')[0],c:p.lembaga+' — '+p.judul,pid:p.id}))].filter(x=>KFIL==='semua'||(KFIL==='masuk')===!!x.m).sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:b.m-a.m);
+ const masuk=masukTotal(ks),tot=pakaiTotal(ps);let blnL='',h='';
+ for(const x of mut){const b=x.t?new Date(x.t+'T00:00').toLocaleDateString('id-ID',{month:'long',year:'numeric'}):'-';if(b!==blnL){blnL=b;h+=`<b class="sec" style="display:block;margin:12px 0 6px">${b}</b>`}
+  h+=`<div class="card li" ${x.pid?`onclick="push(()=>vProposalAdmin(${x.pid}))"`:'style="cursor:default"'}><div><p class="k">${x.t?tglp(x.t+'T00:00'):''} · ${esc(x.j||'')}</p><p>${esc(x.c||'')}</p></div><div style="text-align:right"><b style="color:${x.m?'var(--g)':'var(--r)'}">${x.m?'+':'−'}${rp(x.n)}</b>${x.m&&mas?`<br><span class="muted" style="font-size:12px;cursor:pointer" onclick="event.stopPropagation();hapusKas(${x.id})">Hapus</span>`:''}</div></div>`}
+ render(bar('Riwayat kas CSR','Dana masuk & pemakaian')+`<div class="w"><div class="card"><p class="k">Saldo</p><h3 style="color:${masuk-tot<0?'var(--r)':'var(--g)'}">${masuk-tot<0?'−':''}${rp(Math.abs(masuk-tot))}</h3><p>Masuk ${rp(masuk)} · Terpakai ${rp(tot)}</p></div>
+ <div class="chips" style="margin-bottom:8px">${[['semua','Semua'],['masuk','Dana masuk'],['keluar','Pemakaian']].map(([k,n])=>`<span class="chip ${KFIL===k?'on':''}" onclick="KFIL='${k}';STACK.pop();push(vKas)">${n}</span>`).join('')}</div>
+ ${h||'<p class="muted">Belum ada catatan.</p>'}${mas?`<button class="btn g" onclick="push(vTambahKas)">+ Tambah dana</button>`:''}</div>`)}
+async function hapusKas(id){if(!confirm('Hapus catatan dana masuk ini? Saldo akan berkurang.'))return;try{await APIP.hapusKas(id);toast('Dihapus');STACK.pop();push(vKas)}catch(e){toast(e.message)}}
 async function vCsr(){if(!isMaster())return pop();const ang=await APIP.csr();
- render(bar('Batas dana CSR','Untuk dana, pembangunan & papan bunga')+`<div class="w"><div class="card"><b>Batas per bulan</b><p class="muted">Bila jumlah yang disetujui bulan ini melewati batas, aplikasi memberi peringatan dan menawarkan tolak dengan alasan "dana CSR habis". Isi 0 untuk tanpa batas.</p>
+ render(bar('Batas pemakaian per bulan','Untuk dana, pembangunan & papan bunga')+`<div class="w"><div class="card"><b>Batas per bulan</b><p class="muted">Bila jumlah yang disetujui bulan ini melewati batas, aplikasi memberi peringatan dan menawarkan tolak dengan alasan "dana CSR habis". Isi 0 untuk tanpa batas.</p>
  <input id="ca" inputmode="numeric" oninput="fmtRp(this)" value="${ang?ang.toLocaleString('id-ID'):''}" placeholder="Contoh: 10.000.000"></div>
  <p class="muted">Hanya tim (admin & master) yang bisa melihat angka ini.</p><button class="btn" onclick="simpanCsr()">Simpan</button></div>`)}
 async function simpanCsr(){try{await APIP.setCsr(angkaRp($('#ca').value)||0);toast('Tersimpan');pop()}catch(e){toast(e.message)}}
