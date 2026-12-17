@@ -1,0 +1,5 @@
+-- RASA · 17 Des 2026 (diterapkan via migrasi Supabase "laporan_berkas_tambahan_dan_fisik")
+-- laporan.berkas_fisik jsonb: [{nama, terima, diteruskan, kembali}]
+-- laporan_tambah_dok(p_id, p_dok, p_ket): pelapor/tim/relawan menambah foto berkas; status kurang -> diverifikasi
+-- laporan_fisik(p_id, p_list, p_ket): tim mencatat dokumen fisik yang diserahkan ke Rumah Aspirasi
+-- jaga_laporan: warga/relawan tidak bisa mengubah berkas_fisik
