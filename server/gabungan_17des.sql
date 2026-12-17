@@ -40,5 +40,6 @@ drop policy if exists csr_masuk_hapus on public.csr_masuk;
 create policy csr_masuk_baca on public.csr_masuk for select using (public.is_tim());
 create policy csr_masuk_tambah on public.csr_masuk for insert with check (public.is_master());
 create policy csr_masuk_hapus on public.csr_masuk for delete using (public.is_master());
+revoke all on public.csr_masuk from anon;
 grant select, insert, delete on public.csr_masuk to authenticated;
 grant usage, select on sequence public.csr_masuk_id_seq to authenticated;
