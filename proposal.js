@@ -13,7 +13,8 @@ const PM={umum:['Masyarakat umum','Dirasakan warga banyak: satu lingkungan, jama
 const PST={diterima:'Baru',ditinjau:'Ditinjau admin',kurang:'Berkas kurang',ditahan:'Ditahan',disetujui:'Disetujui',sebagian:'Disetujui sebagian',ditolak:'Ditolak',selesai:'Selesai'};
 const PSTW={...PST,ditinjau:'Sedang ditinjau',ditahan:'Dalam antrean',ditolak:'Belum dapat dibantu'};
 const PCLS={diterima:'',ditinjau:'ditinjau',kurang:'kurang',ditahan:'menunggu',disetujui:'selesai',sebagian:'diproses',ditolak:'ditolak',selesai:'selesai'};
-const PPRI={utama:['⭐ Prioritas','selesai'],biasa:['Biasa',''],ditahan:['Ditahan','menunggu']};
+const PPRI={utama:['⭐ Prioritas','selesai'],biasa:['Biasa',''],ditahan:['Ditahan','menunggu'],luar:['Luar wilayah','']};
+const priK=p=>p.prioritas==='ditahan'&&p.status!=='ditahan'?'luar':p.prioritas;
 const PKEP=j=>j==='undangan'?{disetujui:'Hadir',sebagian:'Diwakilkan',ditolak:'Tidak bisa hadir',selesai:'Sudah dihadiri'}
  :j==='papan_bunga'?{disetujui:'Kirim papan bunga',ditolak:'Tidak dikirim',selesai:'Papan bunga sudah dikirim'}
  :{disetujui:'Setujui',sebagian:'Setujui sebagian',ditolak:'Tolak',selesai:'Dana / barang sudah diserahkan'};
@@ -133,7 +134,7 @@ async function aProposal(){let ps=[],ang=0;try{[ps,ang]=await Promise.all([APIP.
  <div class="chips" style="margin-bottom:12px">${[['semua','Semua kategori'],...Object.entries(PJ).map(([k,v])=>[k,v.n.split(' /')[0]])].map(([k,n])=>`<span class="chip ${FPJ===k?'on':''}" onclick="FPJ='${k}';aProposal()">${n}</span>`).join('')}</div>
  ${FPR==='ditahan'?'<div class="note">Lokasi di luar Kecamatan Binjai Kota atau sengaja ditahan. Buka bila ada sisa waktu/dana.</div>':''}
  ${ls.map(pItem).join('')||'<div class="card empty">Tidak ada pengajuan di sini.</div>'}</div>`+navA())}
-function pItem(p){return `<div class="card li" onclick="push(()=>vProposalAdmin(${p.id}))"><div><p class="k">${p.kode} · ${PJ[p.jenis].n.split(' /')[0]}${p.langsung?' · 🏠 berkas fisik':''}</p><h3>${esc(p.judul)}</h3><p>${esc(p.lembaga)} · ${esc(p.kelurahan||p.kecamatan)}${p.tgl_acara?' · '+hTag(p.tgl_acara):''}</p></div><span class="pill ${p.status==='diterima'?PPRI[p.prioritas][1]:PCLS[p.status]}">${p.status==='diterima'?PPRI[p.prioritas][0]:PST[p.status]}</span></div>`}
+function pItem(p){return `<div class="card li" onclick="push(()=>vProposalAdmin(${p.id}))"><div><p class="k">${p.kode} · ${PJ[p.jenis].n.split(' /')[0]}${p.langsung?' · 🏠 berkas fisik':''}</p><h3>${esc(p.judul)}</h3><p>${esc(p.lembaga)} · ${esc(p.kelurahan||p.kecamatan)}${p.tgl_acara?' · '+hTag(p.tgl_acara):''}</p></div><span class="pill ${p.status==='diterima'?PPRI[priK(p)][1]:PCLS[p.status]}">${p.status==='diterima'?PPRI[priK(p)][0]:PST[p.status]}</span></div>`}
 
 let PCUR=null,PSEMUA=[];
 async function vProposalAdmin(id){let p,ps=[];try{[p,ps]=await Promise.all([APIP.detail(id),APIP.semua()])}catch(e){return toast(e.message)}PCUR=p;PSEMUA=ps;
@@ -149,7 +150,7 @@ async function vProposalAdmin(id){let p,ps=[];try{[p,ps]=await Promise.all([APIP
  const pg=p.pengaju||{},nmP=p.langsung?esc(p.kontak_nama||''):tutup(pg.nama)?'<span class="mask">••••••</span>':esc(pg.nama||p.kontak_nama||'');
  render(bar(p.kode+' · '+esc(p.lembaga),PJ[p.jenis].n)+`<div class="w">
  ${flag.length?`<div class="warn"><b>Perlu diperhatikan:</b> ${flag.join(' · ')}</div>`:''}
- <div class="card"><div class="li"><div><p class="k">${PJ[p.jenis].n} · <span class="pill ${PPRI[p.prioritas][1]}">${PPRI[p.prioritas][0]}</span></p><h3>${esc(p.judul)}</h3></div><span class="pill ${PCLS[p.status]}">${PST[p.status]}</span></div>
+ <div class="card"><div class="li"><div><p class="k">${PJ[p.jenis].n} · <span class="pill ${PPRI[priK(p)][1]}">${PPRI[priK(p)][0]}</span></p><h3>${esc(p.judul)}</h3></div><span class="pill ${PCLS[p.status]}">${PST[p.status]}</span></div>
  <p style="margin-top:8px"><span class="muted">Lembaga:</span> <b>${esc(p.lembaga)}</b></p>
  <p><span class="muted">Manfaat:</span> ${PM[p.manfaat][0]}${p.penerima?` · ±${p.penerima} orang`:''}</p>
  ${p.tgl_acara?`<p><span class="muted">Acara:</span> ${tglA(p.tgl_acara)}${p.waktu_acara?' · '+esc(p.waktu_acara):''} (${hTag(p.tgl_acara)})</p>`:''}
@@ -213,11 +214,11 @@ function cetakProposal(){return kerja(async()=>{const {a,b,per}=periode(PRK),ps=
  const d=await pdfBaru('Rekap Proposal & Undangan',per,true);const tot=ps.filter(p=>['disetujui','sebagian','selesai'].includes(p.status)).reduce((a,p)=>a+(+p.nominal_setuju||0),0);
  para(d,`Jumlah pengajuan: ${ps.length} · Disetujui/diselesaikan: ${ps.filter(p=>['disetujui','sebagian','selesai'].includes(p.status)).length} · Ditolak: ${ps.filter(p=>p.status==='ditolak').length} · Belum diputus: ${ps.filter(p=>!PUTUS.includes(p.status)).length} · Dana disetujui: ${rp(tot)}`,{b:1});
  for(const [k,v] of Object.entries(PJ)){const g=ps.filter(p=>p.jenis===k);if(!g.length)continue;para(d,`${v.n} (${g.length})`,{b:1,s:11});
-  tabel(d,{head:[['No','Kode','Masuk','Lembaga','Acara / kegiatan','Tgl acara','Lokasi','Prioritas','Kebutuhan','Disetujui','Status']],body:g.map((p,i)=>[i+1,p.kode,tglp(p.created_at),p.lembaga,p.judul,p.tgl_acara?tglp(p.tgl_acara):'-',(p.kelurahan?p.kelurahan+', ':'')+p.kecamatan,PPRI[p.prioritas][0].replace('⭐ ',''),p.barang||'-',['disetujui','sebagian','selesai'].includes(p.status)&&p.nominal_setuju!=null?rp(p.nominal_setuju):'-',PST[p.status]+(p.status==='ditolak'&&p.alasan?': '+p.alasan:'')])})}
+  tabel(d,{head:[['No','Kode','Masuk','Lembaga','Acara / kegiatan','Tgl acara','Lokasi','Prioritas','Kebutuhan','Disetujui','Status']],body:g.map((p,i)=>[i+1,p.kode,tglp(p.created_at),p.lembaga,p.judul,p.tgl_acara?tglp(p.tgl_acara):'-',(p.kelurahan?p.kelurahan+', ':'')+p.kecamatan,PPRI[priK(p)][0].replace('⭐ ',''),p.barang||'-',['disetujui','sebagian','selesai'].includes(p.status)&&p.nominal_setuju!=null?rp(p.nominal_setuju):'-',PST[p.status]+(p.status==='ditolak'&&p.alasan?': '+p.alasan:'')])})}
  if(!ps.length)para(d,'Tidak ada pengajuan pada periode ini.');
  kaki(d,'RASA · Rumah Aspirasi Arridhan Pranoto · dokumen internal');siap(d.output('blob'),`Rekap_Proposal_${per.replace(/[ .]+/g,'_')}.pdf`)})}
 
 /* Lembar Excel untuk database lengkap master */
 function lembarProposal(ps,nm){return ['Proposal',[['No','Kode','Masuk','Kategori','Lembaga','Acara / kegiatan','Uraian','Manfaat','Penerima','Tgl acara','Kecamatan','Kelurahan','Alamat','Diminta (Rp)','Barang','Tulisan papan','Penanggung jawab','No HP','Prioritas','Status','Disetujui (Rp)','Alasan / catatan','Diputus','Berkas fisik','Diinput oleh'],
- ...ps.map((p,i)=>[i+1,p.kode,wktX(p.created_at),PJ[p.jenis].n,p.lembaga,p.judul,p.isi||'',PM[p.manfaat][0],p.penerima??'',p.tgl_acara||'',p.kecamatan,p.kelurahan||'',p.alamat||'',p.nominal==null?'':+p.nominal,p.barang||'',p.papan_ucapan||'',p.kontak_nama||'',p.kontak_hp||'',PPRI[p.prioritas][0].replace('⭐ ',''),PST[p.status],p.nominal_setuju==null?'':+p.nominal_setuju,p.alasan||'',wktX(p.diputus_at),p.langsung?'Ya':'',nm(p.dibuat_oleh)])],
+ ...ps.map((p,i)=>[i+1,p.kode,wktX(p.created_at),PJ[p.jenis].n,p.lembaga,p.judul,p.isi||'',PM[p.manfaat][0],p.penerima??'',p.tgl_acara||'',p.kecamatan,p.kelurahan||'',p.alamat||'',p.nominal==null?'':+p.nominal,p.barang||'',p.papan_ucapan||'',p.kontak_nama||'',p.kontak_hp||'',PPRI[priK(p)][0].replace('⭐ ',''),PST[p.status],p.nominal_setuju==null?'':+p.nominal_setuju,p.alasan||'',wktX(p.diputus_at),p.langsung?'Ya':'',nm(p.dibuat_oleh)])],
  [6,10,20,24,28,30,40,20,10,12,14,16,30,14,24,28,22,16,10,16,14,34,20,10,22]]}
