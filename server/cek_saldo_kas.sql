@@ -1,2 +1,5 @@
--- RASA · Persetujuan dicek terhadap saldo kas CSR (17 Des 2026)
--- Isi: fungsi proposal_ubah + cek SALDO_KURANG (lihat riwayat chat); dijalankan via Supabase MCP
+-- RASA · 17 Des 2026 (sudah diterapkan via migrasi Supabase "prioritas_libat_warga_dan_cek_saldo")
+-- 1) proposal.libat_bk / libat_ket: kegiatan di luar Binjai Kota yang melibatkan warga Binjai Kota tidak ditahan
+-- 2) proposal_prioritas(p_id, p_alasan): tim menjadikan proposal prioritas dengan alasan (riwayat khusus tim)
+-- 3) proposal_ubah: cek saldo kas CSR (SALDO_KURANG) bila sudah ada dana masuk tercatat
+-- Definisi lengkap: lihat Supabase > Database > Migrations.
