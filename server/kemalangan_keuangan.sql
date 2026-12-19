@@ -1,0 +1,10 @@
+-- RASA · 19 Des 2026 (sudah diterapkan via migrasi Supabase "santunan_kemalangan" & "catatan_pengeluaran_master")
+-- 1) Santunan kemalangan: proposal.jenis 'kemalangan' (kode SK-xxxx). Dicatat admin, master, atau relawan
+--    (kebijakan pr_insert). Tidak pernah ditahan; prioritas utama bila di Kec. Binjai Kota.
+--    Disetujui master dengan nominal -> memotong dana CSR (batas bulanan & saldo kas) seperti papan bunga.
+--    Notifikasi HP: "🕊️ Kabar duka".
+-- 2) Catatan pengeluaran master: tabel public.pengeluaran (RLS: hanya master), bukti di storage 'foto'
+--    folder <uid>/pengeluaran/. csr_masuk.bukti (bukti transfer).
+--    Trigger trg_csr_ke_pengeluaran: dana CSR bersumber "Dana pribadi" otomatis jadi pengeluaran
+--    (kategori "Dana CSR Rumah Aspirasi", sumber='csr'); ikut terhapus bila catatan kas CSR dihapus.
+-- Definisi lengkap: lihat Supabase > Database > Migrations.

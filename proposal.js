@@ -7,7 +7,8 @@ const PJ={
  dana:{n:'Dana kegiatan / sponsor',s:'17-an, turnamen, pengajian, wisuda, lomba',i:'doc',c:'#344cb8',h:14,berkas:'Proposal (PDF) atau foto halaman proposal'},
  undangan:{n:'Undangan hadir / sambutan',s:'Acara warga, rapat, peresmian',i:'users',c:'#13897b',h:3,berkas:'Foto surat undangan'},
  papan_bunga:{n:'Papan bunga',s:'Pernikahan, duka cita, peresmian',i:'heart',c:'#c0302b',h:0,berkas:'Foto undangan / kabar duka (opsional)'},
- pembangunan:{n:'Bantuan pembangunan / barang',s:'Rumah ibadah, sarana umum, peralatan',i:'home',c:'#24a06b',h:14,berkas:'Proposal (PDF) atau foto tiap halaman, foto lokasi'}
+ pembangunan:{n:'Bantuan pembangunan / barang',s:'Rumah ibadah, sarana umum, peralatan',i:'home',c:'#24a06b',h:14,berkas:'Proposal (PDF) atau foto tiap halaman, foto lokasi'},
+ kemalangan:{n:'Santunan kemalangan',s:'Kabar duka warga, tanpa proposal/undangan',i:'heart',c:'#4b5563',h:0,berkas:'Foto surat kematian / pengumuman masjid (opsional)'}
 };
 const PM={umum:['Masyarakat umum','Dirasakan warga banyak: satu lingkungan, jamaah, umum'],kelompok:['Kelompok / organisasi','Karang taruna, majelis taklim, klub olahraga, sekolah'],pribadi:['Pribadi / keluarga','Hajatan, duka cita, kebutuhan satu keluarga']};
 const PST={diterima:'Baru',ditinjau:'Ditinjau admin',kurang:'Berkas kurang',ditahan:'Ditahan',disetujui:'Disetujui',sebagian:'Disetujui sebagian',ditolak:'Ditolak',selesai:'Selesai'};
@@ -17,6 +18,7 @@ const PPRI={utama:['⭐ Prioritas','selesai'],biasa:['Biasa',''],ditahan:['Ditah
 const priK=p=>p.prioritas==='ditahan'&&p.status!=='ditahan'?'luar':p.prioritas;
 const PKEP=j=>j==='undangan'?{disetujui:'Hadir',sebagian:'Diwakilkan',ditolak:'Tidak bisa hadir',selesai:'Sudah dihadiri'}
  :j==='papan_bunga'?{disetujui:'Kirim papan bunga',ditolak:'Tidak dikirim',selesai:'Papan bunga sudah dikirim'}
+ :j==='kemalangan'?{disetujui:'Beri santunan',sebagian:'Santunan sebagian',ditolak:'Tidak diberi santunan',selesai:'Santunan sudah diserahkan'}
  :{disetujui:'Setujui',sebagian:'Setujui sebagian',ditolak:'Tolak',selesai:'Dana / barang sudah diserahkan'};
 const ALASAN_TOLAK=['Kurang bermanfaat bagi masyarakat luas','Dana CSR bulan ini telah habis','Waktu pengajuan terlalu mepet','Di luar wilayah prioritas (Kec. Binjai Kota)','Lembaga ini sudah dibantu tahun ini','Berkas tidak lengkap / tidak jelas'];
 const PUTUS=['disetujui','sebagian','ditolak','selesai'],P_BUKA=['diterima','ditinjau','kurang'];
@@ -40,7 +42,7 @@ const APIP={
  async unggah(b){const ts=Date.now()+'_'+Math.random().toString(36).slice(2,6);
   if(b.pdf){if(b.pdf.size>10*1024*1024)throw Error('Berkas PDF maksimal 10 MB');const p=`${ME.id}/proposal/${ts}.pdf`;const {error}=await sb.storage.from('foto').upload(p,b.pdf,{contentType:'application/pdf'});if(error)throw Error('Gagal mengunggah PDF: '+error.message);return p}
   const p=`${ME.id}/proposal/${ts}.jpg`;const {error}=await sb.storage.from('foto').upload(p,dataURLtoBlob(b.img),{contentType:'image/jpeg'});if(error)throw Error('Gagal mengunggah foto: '+error.message);return p},
- async kirim(r,berkas){if(DEMO){const ls=LS.get('proposal',[]),t=nowISO(),luar=r.kecamatan!=='Binjai Kota'&&!r.libat_bk,p={...r,id:ls.length+1,kode:(r.jenis==='undangan'?'UN':r.jenis==='papan_bunga'?'PB':'PR')+'-'+String(ls.length+1).padStart(4,'0'),pengaju_id:ME.id,dibuat_oleh:ME.id,dokumen:berkas.map(b=>({nama:b.nama,path:b.img||'',pdf:!!b.pdf})),prioritas:luar?'ditahan':r.manfaat==='pribadi'?'biasa':'utama',status:luar?'ditahan':'diterima',riwayat:[{status:'diterima',catatan:'Proposal diterima',t},...(luar?[{status:'ditahan',catatan:'Lokasi di luar Kecamatan Binjai Kota, masuk antrean',t}]:[])],created_at:t,updated_at:t};ls.push(p);LS.set('proposal',ls);return p}const dokumen=[];for(const b of berkas)dokumen.push({nama:b.nama,path:await APIP.unggah(b),pdf:!!b.pdf});
+ async kirim(r,berkas){if(DEMO){const ls=LS.get('proposal',[]),t=nowISO(),luar=r.kecamatan!=='Binjai Kota'&&!r.libat_bk&&r.jenis!=='kemalangan',p={...r,id:ls.length+1,kode:(r.jenis==='undangan'?'UN':r.jenis==='papan_bunga'?'PB':r.jenis==='kemalangan'?'SK':'PR')+'-'+String(ls.length+1).padStart(4,'0'),pengaju_id:ME.id,dibuat_oleh:ME.id,dokumen:berkas.map(b=>({nama:b.nama,path:b.img||'',pdf:!!b.pdf})),prioritas:luar?'ditahan':r.manfaat==='pribadi'?'biasa':'utama',status:luar?'ditahan':'diterima',riwayat:[{status:'diterima',catatan:'Proposal diterima',t},...(luar?[{status:'ditahan',catatan:'Lokasi di luar Kecamatan Binjai Kota, masuk antrean',t}]:[])],created_at:t,updated_at:t};ls.push(p);LS.set('proposal',ls);return p}const dokumen=[];for(const b of berkas)dokumen.push({nama:b.nama,path:await APIP.unggah(b),pdf:!!b.pdf});
   const {data,error}=await sb.from('proposal').insert({...r,dokumen,pengaju_id:ME.id}).select().single();if(error)throw Error(errP(error));return data},
  async ubah(id,status,catatan,nominal,paksa){if(DEMO){const ls=LS.get('proposal',[]),p=ls.find(x=>x.id==id);if(['disetujui','sebagian','ditolak','selesai'].includes(status)&&!isMaster())throw Error('KHUSUS_MASTER');if(['disetujui','sebagian'].includes(status)&&PCSR.includes(p.jenis)){const a=LS.get('csr',0),u=terpakai(ls.filter(x=>x.id!=id));if(a&&u+nominal>a&&!paksa)return 'CSR_HABIS:'+Math.max(a-u,0)}Object.assign(p,{status,alasan:catatan||p.alasan,nominal_setuju:['disetujui','sebagian'].includes(status)?nominal:p.nominal_setuju,prioritas:status==='ditahan'?'ditahan':status==='diterima'&&p.prioritas==='ditahan'?(p.manfaat==='pribadi'?'biasa':'utama'):p.prioritas,diputus_at:['disetujui','sebagian','ditolak'].includes(status)?nowISO():p.diputus_at});p.riwayat.push({status,catatan,t:nowISO()});LS.set('proposal',ls);return 'ok'}const {data,error}=await sb.rpc('proposal_ubah',{p_id:id,p_status:status,p_catatan:catatan||null,p_nominal:nominal??null,p_paksa:!!paksa});if(error)throw Error(errP(error));return data},
  async biaya(id,nominal,catatan){if(DEMO){const ls=LS.get('proposal',[]),p=ls.find(x=>x.id==id),lama=p.nominal_setuju;p.nominal_setuju=nominal;p.riwayat.push({status:p.status,catatan:(lama==null?'Nilai dicatat '+rp(nominal):'Nilai diubah '+rp(lama)+' → '+rp(nominal))+(catatan?': '+catatan:''),t:nowISO(),tim:true});LS.set('proposal',ls);return 'ok'}const {data,error}=await sb.rpc('proposal_biaya',{p_id:id,p_nominal:nominal,p_catatan:catatan||null});if(error)throw Error(errP(error));return data},
@@ -51,7 +53,7 @@ const APIP={
  async csr(){if(DEMO)return LS.get('csr',0);const {data}=await sb.from('csr_anggaran').select('per_bulan').eq('id',1).maybeSingle();return +(data?.per_bulan||0)},
  async setCsr(v){if(DEMO)return LS.set('csr',v);const {error}=await sb.from('csr_anggaran').update({per_bulan:v,diubah:new Date().toISOString()}).eq('id',1);if(error)throw Error(errMsg(error))}
 };
-const PCSR=['dana','pembangunan','papan_bunga'];
+const PCSR=['dana','pembangunan','papan_bunga','kemalangan'];
 const P_PAKAI=p=>['disetujui','sebagian','selesai'].includes(p.status)&&p.nominal_setuju!=null;
 const pakaiTotal=ps=>ps.filter(P_PAKAI).reduce((a,p)=>a+(+p.nominal_setuju||0),0);
 const masukTotal=ks=>ks.reduce((a,k)=>a+(+k.nominal||0),0);
@@ -67,7 +69,7 @@ async function vProposal(){if(!isTim()){TAB='home';STACK=[];return home()}let ps
 
 let PB={},PBERKAS=[];
 function simpanPB(){['lembaga','judul','isi','penerima','alamat','tgl_acara','waktu_acara','nominal','barang','papan_ucapan','kontak_nama','kontak_hp','libat_ket'].forEach(k=>{const e=$('#p_'+k);if(e)PB[k]=e.value})}
-function vProposalBaru(j,segar){if(!isTim())return toast('Menu proposal khusus admin Rumah Aspirasi');const v=PJ[j],tim=true;
+function vProposalBaru(j,segar){if(j==='kemalangan'&&typeof vDukaBaru==='function')return vDukaBaru();if(!isTim())return toast('Menu proposal khusus admin Rumah Aspirasi');const v=PJ[j],tim=true;
  if(!segar||PB._j!==j){PB={_j:j,manfaat:j==='papan_bunga'?'pribadi':'umum',kecamatan:ME.kecamatan||'',kelurahan:ME.kelurahan||'',alamat:'',kontak_hp:tim?'':ME.hp};PBERKAS=[]}
  const kecs=[...Object.keys(KEC),'Luar Kota Binjai'],kels=KEC[PB.kecamatan]||[];
  const luar=PB.kecamatan&&PB.kecamatan!=='Binjai Kota',h=sisaHari(PB.tgl_acara),mepet=v.h&&h!=null&&h<v.h;
@@ -137,7 +139,7 @@ async function aProposal(){let ps=[],ang=0,ks=[];try{[ps,ang,ks]=await Promise.a
  const bln=new Date().toLocaleDateString('id-ID',{month:'long',year:'numeric'});
  render(`<div class="adm"><h1>Proposal & undangan</h1><small>${buka.length} menunggu · ${ps.filter(p=>p.status==='ditahan').length} ditahan</small></div><div class="w">${typeof subKantor==='function'?subKantor('proposal',0,buka.filter(p=>p.prioritas!=='ditahan').length):''}
  ${kartuCsr(ps,ks,ang)}
- <div class="row" style="margin:0 0 12px"><button class="btn y s" style="margin:0" onclick="push(()=>vProposalBaru('dana'))">+ Input proposal</button>${isMaster()?`<button class="btn o s" style="margin:0" onclick="push(vCetakProposal)">🖨️ Cetak rekap</button>`:''}</div>
+ <div class="row" style="margin:0 0 12px"><button class="btn y s" style="margin:0" onclick="push(()=>vProposalBaru('dana'))">+ Input proposal</button><button class="btn o s" style="margin:0" onclick="push(vDukaBaru)">🕊️ Kabar duka</button>${isMaster()?`<button class="btn o s" style="margin:0" onclick="push(vCetakProposal)">🖨️ Cetak rekap</button>`:''}</div>
  <div class="chips" style="margin-bottom:8px">${[['utama','⭐ Prioritas'],['biasa','Biasa'],['ditahan','Ditahan'],['putus','Sudah diputus']].map(([k,n])=>`<span class="chip ${FPR===k?'on':''}" onclick="FPR='${k}';aProposal()">${n} (${cnt(k)})</span>`).join('')}</div>
  <div class="chips" style="margin-bottom:12px">${[['semua','Semua kategori'],...Object.entries(PJ).map(([k,v])=>[k,v.n.split(' /')[0]])].map(([k,n])=>`<span class="chip ${FPJ===k?'on':''}" onclick="FPJ='${k}';aProposal()">${n}</span>`).join('')}</div>
  ${FPR==='ditahan'?'<div class="note">Lokasi di luar Kecamatan Binjai Kota atau sengaja ditahan. Buka bila ada sisa waktu/dana.</div>':''}
@@ -146,12 +148,12 @@ function pItem(p){return `<div class="card li" onclick="push(()=>vProposalAdmin(
 
 let PCUR=null,PSEMUA=[];
 async function vProposalAdmin(id){let p,ps=[];try{[p,ps]=await Promise.all([APIP.detail(id),APIP.semua()])}catch(e){return toast(e.message)}PCUR=p;PSEMUA=ps;
- const mas=isMaster(),k=PKEP(p.jenis),nmL=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,''),thn=new Date().getFullYear();
+ const mas=isMaster(),duka=p.jenis==='kemalangan',k=PKEP(p.jenis),nmL=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,''),thn=new Date().getFullYear();
  const lain=ps.filter(x=>x.id!==p.id&&nmL(x.lembaga)&&(nmL(x.lembaga)===nmL(p.lembaga)||(x.kontak_hp&&x.kontak_hp===p.kontak_hp)));
  const dibantu=lain.filter(x=>['disetujui','sebagian','selesai'].includes(x.status)&&new Date(x.created_at).getFullYear()===thn);
  const h=sisaHari(p.tgl_acara),flag=[];
  if(p.kecamatan!=='Binjai Kota')flag.push('Lokasi di luar Kecamatan Binjai Kota');if(PJ[p.jenis].h&&h!=null&&h<PJ[p.jenis].h)flag.push(h<0?'Tanggal acara sudah lewat':`Diajukan mepet (H-${h})`);
- if(dibantu.length)flag.push(`Sudah dibantu ${dibantu.length}× tahun ini`);if(p.manfaat==='pribadi'&&p.jenis!=='papan_bunga'&&p.jenis!=='undangan')flag.push('Untuk kepentingan pribadi');
+ if(dibantu.length)flag.push(`Sudah dibantu ${dibantu.length}× tahun ini`);if(p.manfaat==='pribadi'&&p.jenis!=='papan_bunga'&&p.jenis!=='undangan'&&p.jenis!=='kemalangan')flag.push('Untuk kepentingan pribadi');
  const [ang,ksD]=await Promise.all([APIP.csr().catch(()=>0),APIP.kas().catch(()=>null)]),sisa=ang?ang-terpakai(ps):null,dana=PCSR.includes(p.jenis),saldoK=ksD?masukTotal(ksD)-pakaiTotal(ps):null;
  const msr=p.serah&&typeof urlSerah==='function'?await urlSerah(p.serah).catch(()=>({})):{};
  if(p.jenis==='undangan'&&p.tgl_acara&&P_BUKA.concat('ditahan').includes(p.status)&&typeof APIA!=='undefined'){const m0=keISO(p.tgl_acara,p.waktu_acara||'09:00'),m1=new Date(+new Date(m0)+72e5).toISOString();const bt=bentrok(m0,m1,await APIA.rentang(keISO(p.tgl_acara),keISO(tambahHari(p.tgl_acara,1))).catch(()=>[]));if(bt.length)flag.push('Bentrok agenda: '+bt.map(x=>jamW(x.mulai)+' '+x.judul).join(', '))}
@@ -159,19 +161,19 @@ async function vProposalAdmin(id){let p,ps=[];try{[p,ps]=await Promise.all([APIP
  render(bar(p.kode+' · '+esc(p.lembaga),PJ[p.jenis].n)+`<div class="w">
  ${flag.length?`<div class="warn"><b>Perlu diperhatikan:</b> ${flag.join(' · ')}</div>`:''}
  <div class="card"><div class="li"><div><p class="k">${PJ[p.jenis].n} · <span class="pill ${PPRI[priK(p)][1]}">${PPRI[priK(p)][0]}</span></p><h3>${esc(p.judul)}</h3></div><span class="pill ${PCLS[p.status]}">${PST[p.status]}</span></div>
- <p style="margin-top:8px"><span class="muted">Lembaga:</span> <b>${esc(p.lembaga)}</b></p>
- <p><span class="muted">Manfaat:</span> ${PM[p.manfaat][0]}${p.penerima?` · ±${p.penerima} orang`:''}</p>
- ${p.tgl_acara?`<p><span class="muted">Acara:</span> ${tglA(p.tgl_acara)}${p.waktu_acara?' · '+esc(p.waktu_acara):''} (${hTag(p.tgl_acara)})</p>`:''}
- <p><span class="muted">Lokasi:</span> ${esc(p.alamat||'')}${p.kelurahan?', '+esc(p.kelurahan):''}, ${esc(p.kecamatan)}</p>
- ${p.nominal?`<p><span class="muted">Diminta:</span> <b>${rp(p.nominal)}</b></p>`:''}${p.barang?`<p><span class="muted">Barang:</span> ${esc(p.barang)}</p>`:''}
+ <p style="margin-top:8px"><span class="muted">${duka?'Almarhum/ah:':'Lembaga:'}</span> <b>${esc(p.lembaga)}</b></p>
+ ${duka?'':`<p><span class="muted">Manfaat:</span> ${PM[p.manfaat][0]}${p.penerima?` · ±${p.penerima} orang`:''}</p>`}
+ ${p.tgl_acara?`<p><span class="muted">${duka?'Wafat:':'Acara:'}</span> ${tglA(p.tgl_acara)}${p.waktu_acara?' · '+esc(p.waktu_acara):''} (${hTag(p.tgl_acara)})</p>`:''}
+ <p><span class="muted">${duka?'Rumah duka:':'Lokasi:'}</span> ${esc(p.alamat||'')}${p.kelurahan?', '+esc(p.kelurahan):''}, ${esc(p.kecamatan)}</p>
+ ${p.nominal?`<p><span class="muted">Diminta:</span> <b>${rp(p.nominal)}</b></p>`:''}${p.barang?`<p><span class="muted">${duka?'Usulan santunan:':'Barang:'}</span> ${esc(p.barang)}</p>`:''}
  ${p.libat_bk?`<div class="warn" style="margin:8px 0"><b>Luar wilayah · melibatkan warga Binjai Kota</b><br>${esc(p.libat_ket||'')}<br><span class="muted">Periksa kebenarannya saat meninjau.</span></div>`:''}
  ${p.papan_ucapan?`<p><span class="muted">Tulisan papan:</span> “${esc(p.papan_ucapan)}”</p>`:''}
- ${p.isi?`<p style="margin-top:8px">${esc(p.isi)}</p>`:''}
+ ${p.isi?`<p style="margin-top:8px;white-space:pre-line">${esc(p.isi)}</p>`:''}
  ${p.nominal_setuju!=null&&['disetujui','sebagian','selesai'].includes(p.status)?`<p style="margin-top:8px;color:var(--g)">Disetujui: <b>${rp(p.nominal_setuju)}</b></p>`:''}${p.alasan?`<p class="muted" style="margin-top:6px">Catatan keputusan: ${esc(p.alasan)}</p>`:''}</div>
  ${p.dokumen?.length?`<div class="card"><b>Berkas (${p.dokumen.length})</b>${p.dokumen.map(d=>`<div class="up"><div class="nm">${d.pdf?'📄 ':'🖼️ '}${esc(d.nama)}</div>${d.url?`<a class="btn o s" style="width:auto;margin:0;padding:8px 14px" href="${d.url}" target="_blank">Buka</a>`:''}</div>`).join('')}</div>`:''}
  <div class="card"><b>Pengaju</b><p style="margin-top:6px">${nmP}${p.langsung?' <span class="pill">🏠 berkas fisik</span>':''}</p><p class="muted">${esc(p.kontak_nama&&!p.langsung&&p.kontak_nama!==pg.nama?p.kontak_nama+' · ':'')}${esc(p.kontak_hp||'')}</p>
  ${p.kontak_hp?`<a class="btn g s" target="_blank" href="https://wa.me/62${String(p.kontak_hp).replace(/^0/,'').replace(/^62/,'')}">${ic('wa',16)} Hubungi lewat WhatsApp</a>`:''}</div>
- <div class="card"><b>Riwayat lembaga ini</b>${lain.length?lain.slice(0,6).map(x=>`<div class="up li" onclick="push(()=>vProposalAdmin(${x.id}))"><div class="nm">${x.kode} · ${esc(x.judul)}<small>${tglp(x.created_at)} · ${PST[x.status]}${x.nominal_setuju?' · '+rp(x.nominal_setuju):''}</small></div></div>`).join(''):'<p class="muted" style="margin-top:6px">Belum pernah mengajukan sebelumnya.</p>'}</div>
+ <div class="card"><b>${duka?'Catatan duka dengan nama sama':'Riwayat lembaga ini'}</b>${lain.length?lain.slice(0,6).map(x=>`<div class="up li" onclick="push(()=>vProposalAdmin(${x.id}))"><div class="nm">${x.kode} · ${esc(x.judul)}<small>${tglp(x.created_at)} · ${PST[x.status]}${x.nominal_setuju?' · '+rp(x.nominal_setuju):''}</small></div></div>`).join(''):'<p class="muted" style="margin-top:6px">Belum pernah mengajukan sebelumnya.</p>'}</div>
  <div class="card"><b>Perjalanan</b>${(p.riwayat||[]).map(r=>`<div class="step"><div class="n">•</div><div><b>${PST[r.status]||r.status}</b><span>${r.catatan?esc(r.catatan)+' · ':''}${tgl(r.t)}</span></div></div>`).join('')}</div>
  ${dana&&sisa!=null?`<div class="${sisa<=0?'warn':'note'}">Sisa dana CSR bulan ini: <b>${rp(Math.max(sisa,0))}</b></div>`:''}
  ${dana&&saldoK!=null&&!['disetujui','sebagian','selesai'].includes(p.status)?`<div class="${saldoK<=0?'warn':'note'}">Saldo kas CSR: <b>${saldoK<0?'−':''}${rp(Math.abs(saldoK))}</b></div>`:''}
@@ -233,17 +235,23 @@ function kartuCsr(ps,ks,ang){const pk=terpakai(ps),tot=pakaiTotal(ps),masuk=masu
  ${saldo<0?'<p class="muted" style="margin-top:6px;color:var(--r)">Pemakaian melebihi dana yang dicatat masuk. Tambahkan dana CSR atau periksa catatannya.</p>':''}
  <div class="row" style="margin-top:10px">${mas?`<button class="btn g s" style="margin:0" onclick="push(vTambahKas)">+ Tambah dana</button>`:''}<button class="btn o s" style="margin:0" onclick="push(vKas)">Riwayat kas</button>${mas?`<button class="btn o s" style="margin:0" onclick="push(vCsr)">Batas</button>`:''}</div></div>`}
 const SUMBER_KAS=['CSR PT Reka Cipta Inovasi','Dana pribadi','Lainnya'];
-function vTambahKas(){if(!isMaster())return pop();const hari=new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+let KBUKTI=[];
+function cekPribadi(){const e=$('#kpri');if(e)e.innerHTML=/pribadi/i.test($('#ks').value)?'<div class="note" style="margin:8px 0 0">Dana pribadi: otomatis tercatat juga di <b>Catatan pengeluaran</b> Bapak.</div>':''}
+function kasBukti(t){if(KBUKTI.length>=4)return toast('Maksimal 4 bukti');const i=document.createElement('input');i.type='file';i.accept=t==='kamera'?'image/*':'application/pdf,image/*';if(t==='kamera')i.capture='environment';else i.multiple=true;
+ i.onchange=async()=>{for(const f of [...i.files]){if(KBUKTI.length>=4)break;if(f.type==='application/pdf'||/\.pdf$/i.test(f.name))KBUKTI.push({nama:f.name,pdf:f});else{try{KBUKTI.push({nama:'Bukti '+(KBUKTI.length+1),img:await kecilkan(f,1600,.82)})}catch(e){}}}
+  $('#kbk').innerHTML=KBUKTI.map((b,j)=>`<div class="up"><div class="nm">${esc(b.nama)}<small class="ok">✓ siap</small></div><button class="btn r s" style="width:auto;margin:0;padding:8px 12px" onclick="KBUKTI.splice(${j},1);this.closest('.up').remove()">Hapus</button></div>`).join('')};i.click()}
+function vTambahKas(){if(!isMaster())return pop();KBUKTI=[];const hari=new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
  render(bar('Tambah dana CSR','Dicatat sebagai dana masuk')+`<div class="w"><div class="card">
  <label class="lbl" style="margin-top:0">Jumlah</label><input id="kn" inputmode="numeric" oninput="fmtRp(this)" placeholder="Rp">
  <label class="lbl">Tanggal</label><input id="kt" type="date" value="${hari}" max="${hari}">
- <label class="lbl">Sumber dana</label><div class="chips" style="margin-top:6px">${SUMBER_KAS.map(a=>`<span class="chip" onclick="pilih(this);$('#ks').value=this.textContent==='Lainnya'?'':this.textContent;$('#ks').focus()">${a}</span>`).join('')}</div>
- <input id="ks" placeholder="Contoh: CSR PT Reka Cipta Inovasi" style="margin-top:8px">
+ <label class="lbl">Sumber dana</label><div class="chips" style="margin-top:6px">${SUMBER_KAS.map(a=>`<span class="chip" onclick="pilih(this);$('#ks').value=this.textContent==='Lainnya'?'':this.textContent;cekPribadi();$('#ks').focus()">${a}</span>`).join('')}</div>
+ <input id="ks" placeholder="Contoh: CSR PT Reka Cipta Inovasi" style="margin-top:8px" oninput="cekPribadi()"><div id="kpri"></div>
  <label class="lbl">Catatan (opsional)</label><textarea id="kc" placeholder="Mis. alokasi CSR Desember"></textarea>
+ <label class="lbl">Bukti transfer (opsional)</label><div id="kbk"></div><div class="row"><button class="btn o s" onclick="kasBukti('kamera')">${ic('cam',16)} Foto</button><button class="btn o s" onclick="kasBukti('berkas')">${ic('doc',16)} Galeri / PDF</button></div>
  <p class="muted" style="margin-top:6px">Hanya tim (admin & master) yang bisa melihat kas ini.</p></div>
  <button class="btn g" onclick="simpanKas()">Simpan</button><button class="btn o" onclick="pop()">Batal</button></div>`)}
 async function simpanKas(){const n=angkaRp($('#kn').value),t=$('#kt').value,sb_=$('#ks').value.trim(),c=$('#kc').value.trim();if(!n)return toast('Isi jumlah dana');if(!t)return toast('Pilih tanggal');if(!sb_)return toast('Isi sumber dana');
- try{await APIP.tambahKas({nominal:n,tanggal:t,sumber:sb_,catatan:c||null});toast('Dana CSR ditambahkan');pop()}catch(e){toast(e.message)}}
+ const b=event.target;b.disabled=true;try{const bukti=[];for(const x of KBUKTI)bukti.push(await APIK.unggah(x));await APIP.tambahKas({nominal:n,tanggal:t,sumber:sb_,catatan:c||null,bukti});KBUKTI=[];toast(/pribadi/i.test(sb_)?'Dana CSR ditambahkan & tercatat di pengeluaran':'Dana CSR ditambahkan');pop()}catch(e){toast(e.message);b.disabled=false}}
 let KFIL='semua';
 async function vKas(){let ps=[],ks=[];try{[ps,ks]=await Promise.all([APIP.semua(),APIP.kas()])}catch(e){return toast(e.message)}const mas=isMaster();
  const mut=[...ks.map(k=>({m:1,t:k.tanggal,n:+k.nominal,j:k.sumber,c:k.catatan,id:k.id})),...ps.filter(P_PAKAI).map(p=>({m:0,t:(p.diputus_at||p.updated_at||'').slice(0,10),n:+p.nominal_setuju,j:p.kode+' · '+PJ[p.jenis].n.split(' /')[0],c:p.lembaga+' — '+p.judul,pid:p.id}))].filter(x=>KFIL==='semua'||(KFIL==='masuk')===!!x.m).sort((a,b)=>a.t<b.t?1:a.t>b.t?-1:b.m-a.m);
