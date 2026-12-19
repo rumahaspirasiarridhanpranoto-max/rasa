@@ -14,7 +14,7 @@ function deringMulai(){deringStop();deringBunyi();DERING.iv=setInterval(deringBu
 function deringStop(){clearInterval(DERING.iv);clearInterval(DERING.vib);DERING.iv=DERING.vib=null;try{navigator.vibrate&&navigator.vibrate(0)}catch(e){}}
 const deringMenit=t=>Math.max(1,Math.floor((Date.now()-new Date(t))/6e4));
 async function deringCek(){
- if(typeof ME==='undefined'||!ME||!isTim()||LOCKED||document.hidden)return;
+ if(typeof ME==='undefined'||!ME||!isMaster()||LOCKED||document.hidden)return; // uji coba: hanya akun master yang berdering
  let ls=[];try{ls=await APID.aktif()}catch(e){return}
  const tunda=LS.get('dering_tunda',{}),now=Date.now();ls=ls.filter(x=>!(tunda[x.id]>now));
  const el=$('#dering');
