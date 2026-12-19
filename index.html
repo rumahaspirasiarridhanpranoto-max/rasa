@@ -604,7 +604,7 @@ Object.assign(API,{
   return{l,log:log||[],cat}},
  async kirim(uid,r){
   if(DEMO){dCek(r);if(r.suara instanceof Blob)r.suara=await blob2url(r.suara);const ls=LS.get('laporan',[]);const id=ls.length+1;const pre=KAT[r.kategori].pre;const n=ls.filter(x=>KAT[x.kategori].pre===pre).length+1;
-   const l={...r,id,kode:`${pre}-${String(n).padStart(4,'0')}`,pelapor_id:uid,status:'diterima',created_at:nowISO(),updated_at:nowISO()};ls.push(l);LS.set('laporan',ls);API._log(id,'diterima','Laporan masuk');return l}
+   const l={...r,id,kode:`${pre}-${String(n).padStart(4,'0')}`,pelapor_id:uid,status:'diterima',created_at:nowISO(),updated_at:nowISO(),...(r.pendamping_minta?{ditugaskan_ke:r.pendamping_minta}:{})};ls.push(l);LS.set('laporan',ls);API._log(id,'diterima','Laporan masuk');return l}
   const foto=[];for(const [i,f] of (r.foto||[]).entries())foto.push(await API.up('foto',uid,f,'f'+i,'foto'));
   const dokumen=[];for(const [i,d] of (r.dokumen||[]).entries())dokumen.push({nama:d.nama,path:await API.up('foto',uid,d.path,'d'+i,'dok')});
   const suara=r.suara?await API.upSuara(uid,r.suara):null;
@@ -831,7 +831,7 @@ function vDukcapil(jenis,alasan){const v=DUK[jenis];const pend=(BANTU||ME).jenis
  <div class="up"><div class="nm">Formulir F-1.02<small>Belum punya? Tim kami bantu isikan</small></div></div></div>
  <div class="card"><b>Data pemohon</b>${BANTU?`<p style="margin-top:6px" class="${tutup(BANTU.nama)?'mask':''}">${esc(BANTU.nama)}</p><p class="muted">${esc(BANTU.kelurahan||'')}, ${esc(BANTU.kecamatan||'')} · dibantu ${esc(ME.nama)}</p>`:`<p style="margin-top:6px">${esc(ME.nama)}</p><p class="muted">${esc(ME.hp)} · ${esc(ME.kelurahan)}, ${esc(ME.kecamatan)}</p>`}</div>
  <label class="chk"><input type="checkbox" id="ok"><span>${BANTU?'Warga yang dibantu setuju':'Saya setuju'} dokumen saya dipakai hanya untuk pengurusan ini, dan saya paham Rumah Aspirasi tidak mengubah data kependudukan.</span></label>
- <button class="btn" onclick="kirimDuk('${jenis}','${alasan}')">Kirim pengajuan</button></div>`)}
+ ${kartuPendamping()}<button class="btn" onclick="kirimDuk('${jenis}','${alasan}')">Kirim pengajuan</button></div>`);isiPendamping()}
 function simpanDuk(){if($('#rat'))DUKS.teks=$('#rat').value;if($('#is'))DUKS.cerita=$('#is').value}
 async function kirimDuk(j,a){simpanDuk();const docs=DUK[j].dok(a);const kurang=docs.filter(n=>!DOK[n]);
  if(!DUKS.ra)return toast('Pilih alasan mengurus lewat Rumah Aspirasi');
@@ -852,12 +852,20 @@ function vLapor(k){const f=FORM[k];FOTO=[];LOK=null;SUARA=null;
  <button class="btn o s" onclick="ambilLok()">${ic('pin',16)} Bagikan titik lokasi saya</button><p class="muted" id="lokv" style="margin-top:6px">${f.wajibLok?(BANTU?'Opsional bila tidak sedang di lokasi. Pastikan alamat lengkap (jalan, gang, patokan).':'Wajib untuk lampu jalan.'):''}</p></div>
  <div class="card"><b>Foto</b><p class="muted">${f.foto}</p><div class="ph" id="fv"></div><button class="btn o s" onclick="tambahFoto()">${ic('cam',16)} Tambah foto</button></div>
  ${f.rahasia?`<label class="chk"><input type="checkbox" id="rh" checked><span>Rahasiakan identitas saya dari instansi yang dilaporkan.</span></label>`:''}
- <button class="btn" onclick="kirimLapor('${k}')">Kirim laporan</button></div>`)}
+ ${kartuPendamping()}<button class="btn" onclick="kirimLapor('${k}')">Kirim laporan</button></div>`);isiPendamping()}
 async function kirimLapor(k){const f=FORM[k],jenis=$('#jn .on').textContent,judul=$('#jd').value.trim()||jenis;
  if(f.wajibFoto&&!FOTO.length&&!BANTU)return toast('Tambahkan minimal 1 foto');if(f.wajibLok&&!LOK&&!BANTU)return toast('Bagikan titik lokasi dulu');
  if(!$('#al').value.trim())return toast('Isi alamat lokasi');
  await kirim(event.target,{kategori:k,jenis,judul,isi:$('#is').value.trim(),alamat:$('#al').value.trim(),lat:LOK?.[0],lng:LOK?.[1],foto:FOTO,dinas:dinasFor(k,jenis),rahasia:!!($('#rh')&&$('#rh').checked),suara:SUARA});SUARA=null}
-async function kirim(b,r){b.disabled=true;b.textContent='Mengirim…';
+// warga boleh memilih tim pendamping di kecamatannya; bila tidak memilih, admin yang menugaskan
+let PDMP=null;
+function kartuPendamping(){PDMP=null;if(BANTU||!ME||ME.role!=='warga')return '';return `<div class="card"><b>🤝 Tim pendamping (opsional)</b><p class="muted">Pilih anggota tim Rumah Aspirasi di kecamatan Anda yang akan mendampingi. Bila tidak memilih, admin yang menugaskan.</p><div id="pdmp" class="chips" style="margin-top:8px"><span class="muted">Memuat…</span></div></div>`}
+async function isiPendamping(){const e=$('#pdmp');if(!e)return;let ls=[];
+ try{if(DEMO)ls=LS.get('users',[]).filter(u=>u.role==='relawan'&&u.status==='aktif'&&u.kecamatan===ME.kecamatan).map(u=>({id:u.id,nama:u.nama,kelurahan:u.kelurahan}));else{const {data}=await sb.rpc('tim_pendamping',{p_kec:ME.kecamatan||''});ls=data||[]}}catch(x){}
+ ls.sort((a,b)=>(b.kelurahan===ME.kelurahan)-(a.kelurahan===ME.kelurahan));
+ e.innerHTML=`<span class="chip on" onclick="pilihPdmp(this,null)">Biar admin yang memilihkan</span>`+ls.map(t=>`<span class="chip" onclick="pilihPdmp(this,'${t.id}')">${esc(t.nama)}<small style="opacity:.7"> · ${esc(t.kelurahan||'')}${t.kelurahan===ME.kelurahan?' (sekelurahan)':''}</small></span>`).join('')+(ls.length?'':'<p class="muted" style="width:100%;margin:6px 0 0">Belum ada tim di kecamatan Anda. Admin akan menugaskan.</p>')}
+function pilihPdmp(el,id){PDMP=id;el.parentNode.querySelectorAll('.chip').forEach(c=>c.classList.remove('on'));el.classList.add('on')}
+async function kirim(b,r){b.disabled=true;b.textContent='Mengirim…';if(PDMP&&!BANTU)r={...r,pendamping_minta:PDMP};
  try{if(BANTU){const lb=await API.kirimBantu(BANTU,r);return selesaiBantu(lb)}const l=await API.kirim(ME.id,r);STACK=[];TAB='laporan';
   render(`<div class="hdr">${brand()}</div><div class="w"><div class="card" style="text-align:center;padding:28px 16px"><div style="width:56px;height:56px;border-radius:50%;background:var(--gl);color:var(--g);display:grid;place-items:center;margin:0 auto">${ic('check',30)}</div><h2 style="font-size:18px;margin:12px 0 4px">Terkirim</h2><p class="muted">Nomor tiket</p><p style="font-size:24px;font-weight:800;color:var(--b)">${l.kode}</p><p class="muted" style="margin-top:8px">Tim akan memeriksa dalam 1×24 jam. Pantau di menu Laporan saya.</p></div>
   ${kartuWaResmi(`Halo Tim Rumah Aspirasi, saya ${ME.nama||''}. Saya baru mengirim pengajuan dengan nomor tiket ${l.kode}.`,'Chat WhatsApp resmi RASA')}
@@ -970,7 +978,7 @@ async function vAdminDetail(l,log,cat){
  ${buka&&pel.hp&&!tutup(pel.hp)?`<a class="btn g s" target="_blank" href="${waLink(pel.hp)}">${ic('wa',16)} Hubungi lewat WhatsApp</a>`:''}
  ${l.langsung&&l.pl&&l.pl.ktpUrl?`<a class="btn o s" target="_blank" href="${l.pl.ktpUrl}">Lihat KTP warga</a>`:''}${!buka&&tim?(ak&&ak.status==='menunggu'?`<p class="note" style="margin-top:8px">Pengajuan akses data sedang menunggu persetujuan master.</p>`:ak&&ak.status==='ditolak'?`<p class="warn" style="margin-top:8px">Pengajuan akses ditolak master.</p><button class="btn o s" onclick="push(()=>vAjukan(${l.id}))">Ajukan lagi</button>`:`<button class="btn o s" onclick="push(()=>vAjukan(${l.id}))">${ic('lock',16)} Ajukan akses data ke master</button>`):''}
  ${!buka&&rel?`<p class="muted" style="margin-top:6px">Perlu menghubungi pelapor? Minta bantuan admin.</p>`:''}</div>
- ${tim?`<div class="card"><b>Relawan yang ditugaskan</b><p style="margin-top:6px">${l.relawan?`${esc(l.relawan.nama)} · ${esc(PERAN_PENDEK[l.relawan.role]||'')}`:'<span class="muted">Belum ada</span>'}</p><button class="btn o s" onclick="push(()=>vTugaskan(${l.id}))">${l.relawan?'Ganti / lepas relawan':'Tugaskan ke relawan'}</button></div>`:''}
+ ${tim?`<div class="card"><b>Relawan yang ditugaskan</b><p style="margin-top:6px">${l.relawan?`${esc(l.relawan.nama)} · ${esc(PERAN_PENDEK[l.relawan.role]||'')}`:'<span class="muted">Belum ada</span>'}</p><button class="btn o s" onclick="push(()=>vTugaskan(${l.id},'${esc(l.kec_bantu||pel.kecamatan||'')}','${esc(l.langsung?'':(pel.kelurahan||''))}'))">${l.relawan?'Ganti / lepas relawan':'Tugaskan ke relawan'}</button></div>`:''}
  <div class="card"><b>Riwayat status</b><div class="tl">${log.map(g=>`<div class="st done"><div class="dot">✓</div><div><b>${esc(stLabel(l,g.status))}</b><p>${esc(g.catatan||'')}</p><p>${tgl(g.created_at)}</p></div></div>`).join('')}</div></div>
  ${(tim&&l.kategori==='dukcapil')||(l.berkas_fisik||[]).length?kartuFisik(l,tim):''}${kartuTambahDok(l)}
  ${kartuCetak(l)}<div class="card"><b>Catatan internal</b> <span class="muted">(tidak terlihat warga)</span>${cat.map(c=>`<div class="cat" style="margin-top:8px"><b>${esc(c.oleh?.nama||'Tim')} · ${tgl(c.created_at)}</b><p>${esc(c.isi)}</p></div>`).join('')}
@@ -992,8 +1000,10 @@ async function vAkses(){const ls=await API.daftarAkses();
  render(bar('Permintaan akses data','Dari admin')+`<div class="w">${ls.map(a=>`<div class="card"><p class="k">${esc(a.laporan?.kode||'')} · ${esc(a.laporan?.judul||'')}</p><h3 style="font-size:14.5px">${esc(a.peminta?.nama||'Admin')}</h3><p class="muted">${esc(a.alasan)} · ${tglp(a.created_at)}</p>
  <div class="row"><button class="btn g s" onclick="putAkses(${a.id},1,24)">Izinkan 24 jam</button><button class="btn o s" onclick="putAkses(${a.id},1,2)">Izinkan 2 jam</button><button class="btn r s" onclick="putAkses(${a.id},0)">Tolak</button></div></div>`).join('')||'<div class="card empty">Tidak ada permintaan.</div>'}</div>`)}
 async function putAkses(id,ok,jam){try{await API.putuskanAkses(id,!!ok,jam||0);toast(ok?'Akses diberikan':'Ditolak');vAkses()}catch(e){toast(errMsg(e))}}
-async function vTugaskan(id){const tm=(await API.tim()).filter(t=>t.role==='relawan'&&t.status==='aktif');
- render(bar('Tugaskan ke relawan','Relawan hanya melihat laporan yang ditugaskan')+`<div class="w">${tm.map(t=>`<div class="card li" onclick="doTugaskan(${id},'${t.id}','${esc(t.nama)}')"><div><h3>${esc(t.nama)}</h3><p>${esc(t.kelurahan||'')}, ${esc(t.kecamatan||'')} · ${t.tugas_aktif||0} tugas aktif</p></div><span class="pill">Pilih</span></div>`).join('')||'<div class="card empty">Belum ada relawan. Tambahkan di menu Warga & tim.</div>'}
+async function vTugaskan(id,kec,kel){let tm=(await API.tim()).filter(t=>t.role==='relawan'&&t.status==='aktif');
+ // aturan wilayah: tim di kelurahan yang sama dulu, lalu perbantuan dari kelurahan lain di kecamatan yang sama
+ if(kec&&!/•/.test(kec)){tm=tm.filter(t=>t.kecamatan===kec).sort((a,b)=>(b.kelurahan===kel)-(a.kelurahan===kel));tm.forEach(t=>t.bantuan=!!kel&&t.kelurahan!==kel)}
+ render(bar('Tugaskan ke relawan',kec?'Tim di Kec. '+esc(kec)+' · relawan hanya melihat laporan yang ditugaskan':'Relawan hanya melihat laporan yang ditugaskan')+`<div class="w">${tm.map(t=>`<div class="card li" onclick="doTugaskan(${id},'${t.id}','${esc(t.nama)}')"><div><h3>${esc(t.nama)}</h3><p>${esc(t.kelurahan||'')}, ${esc(t.kecamatan||'')} · ${t.tugas_aktif||0} tugas aktif${t.bantuan?' · <b>perbantuan</b>':''}</p></div><span class="pill">Pilih</span></div>`).join('')||'<div class="card empty">Belum ada relawan. Tambahkan di menu Warga & tim.</div>'}
  <button class="btn o" onclick="doTugaskan(${id},null,'')">Lepas penugasan</button></div>`)}
 async function doTugaskan(id,uid,nm){try{await API.tugaskan(id,uid);await API.catat(id,uid?'Ditugaskan ke relawan '+nm:'Penugasan relawan dilepas');toast('Tersimpan');STACK.pop();STACK.pop();push(()=>vStatus(id))}catch(e){toast(errMsg(e))}}
 
