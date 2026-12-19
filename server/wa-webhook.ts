@@ -39,7 +39,7 @@ function menuDari(ft: Fitur) {
   const nomor = [...aktif.map(([k]) => k), "status", "tim"];
   const baris = [...aktif.map(([, n]) => n), "Cek status tiket (ketik kodenya, mis. DK-0012)", "Bicara dengan Tim Rumah Aspirasi"].map((n, i) => `${i + 1}. ${n}`);
   const segera = FMENU.filter(([k]) => ft[k] === "segera").map(([, n]) => n);
-  const teks = `Halo, saya *ASRI* (Asisten Rumah Aspirasi) dari WhatsApp resmi RASA 🙏\nBalas dengan angka atau ketik pertanyaan:\n${baris.join("\n")}${segera.length ? `\n\n_Segera hadir: ${segera.join(", ")}_` : ""}\n\nSemua layanan *GRATIS*. Aplikasi RASA: ${APP}`;
+  const teks = `Halo, saya *ASRI* (Asisten Rumah Aspirasi) dari WhatsApp resmi RASA 🙏\nBalas dengan angka atau ketik pertanyaan:\n${baris.join("\n")}${segera.length ? `\n\n_Segera hadir: ${segera.join(", ")}_` : ""}\n\nSemua layanan *GRATIS*. Buka aplikasi RASA lewat tombol di bawah: ${APP}`;
   return { teks, nomor };
 }
 
@@ -72,18 +72,37 @@ const TOPIK: Topik[] = [
     r: `📅 Janji temu dengan Bapak Arridhan Pranoto diatur lewat aplikasi RASA menu *Janji temu*: ${APP}\nPilih jam kosong (Senin–Jumat), lalu tunggu persetujuan tim. Tempat: Rumah Aspirasi, ${ALAMAT}.` },
   { k: "proposal", w: [" proposal", " sponsor", " undangan", " papan bunga", " sumbangan", " donasi", " pembangunan masjid"],
     r: `Proposal, undangan, dan permintaan papan bunga diterima dalam bentuk berkas yang diserahkan langsung ke Rumah Aspirasi, ${ALAMAT}.\nTim akan mencatat dan meneruskannya. Tidak semua pengajuan dapat dibantu.` },
-  { k: "daftar", w: [" daftar", " akun", " login", " pin ", " lupa pin", " aplikasi", " download", " unduh"],
-    r: `Aplikasi RASA bisa dibuka langsung di: ${APP}\nDaftar cukup dengan nomor HP dan foto KTP Kota Binjai. Lupa PIN? Pilih "Lupa PIN" di halaman masuk.` },
+  { k: "daftar", w: [" daftar", " akun", " login", " pin ", " lupa pin", " aplikasi", " download", " unduh", " link", " tautan"],
+    r: `Aplikasi RASA dibuka lewat tombol di bawah ini: ${APP}\nDaftar cukup dengan nomor HP dan foto KTP Kota Binjai. Lupa PIN? Pilih "Lupa PIN" di halaman masuk.\n\n⚠️ Waspada penipuan: jangan buka tautan RASA yang diteruskan orang lain, dan jangan pernah memberikan PIN kepada siapa pun, termasuk yang mengaku tim.` },
   { k: "tim", w: [" admin", " tim ", " petugas", " bicara", " telepon", " hubungi", " manusia", " cs "],
     r: `Baik, pesan Bapak/Ibu sudah kami teruskan ke Tim Rumah Aspirasi. Mohon tulis keperluannya dengan singkat, tim akan membalas di nomor ini pada jam kerja 🙏`, tim: true },
 ];
 
+// Tautan aplikasi tidak ditulis sebagai teks biasa (mudah disalin lalu dipalsukan): dikirim sebagai TOMBOL resmi
+// "Buka aplikasi RASA" yang alamatnya tidak bisa diubah orang lain.
+function isiPesan(ke: string, teks: string) {
+  const i = teks.indexOf(APP);
+  if (i < 0) return { messaging_product: "whatsapp", to: ke, type: "text", text: { body: teks, preview_url: false } };
+  let j = i; while (j < teks.length && !/\s/.test(teks[j])) j++;
+  const url = teks.slice(i, j), badan = (teks.slice(0, i).replace(/[:\s]*$/, "") + teks.slice(j)).trim();
+  return { messaging_product: "whatsapp", to: ke, type: "interactive", interactive: { type: "cta_url",
+    body: { text: (badan || "Silakan buka aplikasi RASA.").slice(0, 1024) },
+    footer: { text: "🔒 Tautan resmi RASA hanya lewat tombol ini" },
+    action: { name: "cta_url", parameters: { display_text: "Buka aplikasi RASA", url } } } };
+}
 async function balas(k: any, ke: string, teks: string) {
   const r = await fetch(`https://graph.facebook.com/v21.0/${k.phone_id}/messages`, {
     method: "POST", headers: { Authorization: `Bearer ${k.token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messaging_product: "whatsapp", to: ke, type: "text", text: { body: teks, preview_url: false } }),
+    body: JSON.stringify(isiPesan(ke, teks)),
   });
-  const j = await r.json().catch(() => ({}));
+  let j = await r.json().catch(() => ({}));
+  if (!r.ok && teks.includes(APP)) { // tombol gagal: kirim sebagai teks biasa agar warga tetap terlayani
+    const r2 = await fetch(`https://graph.facebook.com/v21.0/${k.phone_id}/messages`, { method: "POST", headers: { Authorization: `Bearer ${k.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", to: ke, type: "text", text: { body: teks, preview_url: false } }) });
+    j = await r2.json().catch(() => ({}));
+    if (!r2.ok) throw new Error(JSON.stringify(j?.error || j).slice(0, 300));
+    return j?.messages?.[0]?.id as string | undefined;
+  }
   if (!r.ok) throw new Error(JSON.stringify(j?.error || j).slice(0, 300));
   return j?.messages?.[0]?.id as string | undefined;
 }
@@ -182,6 +201,19 @@ Deno.serve(async (req) => {
       if (norm(teks).trim() === "aktif") {
         const sampai = new Date(Date.now() + 24 * 36e5).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", hour: "2-digit", minute: "2-digit" });
         if (!n) { try { const id = await balas(k, wa, `✅ Siap, Pak. Kabar duka dari warga akan langsung saya teruskan ke WA ini sampai ${sampai} WIB.\nSebelum putus, saya kirim tombol pengingat. Bapak cukup ketuk tombolnya.`); await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks: "✅ penerusan kabar duka aktif", wamid: id || null, topik: "teruskan_duka" }); } catch (_) {} }
+        continue;
+      }
+    }
+
+    // admin & tim bukan warga: koordinasi lewat kanal di aplikasi RASA atau WA pribadi, bukan lewat ASRI
+    {
+      const { data: pf } = await db.from("profiles").select("nama,role").eq("hp", lokal(wa)).maybeSingle();
+      if (pf && ["admin", "relawan", "sopir"].includes(pf.role)) {
+        const { count } = await db.from("wa_pesan").select("id", { count: "exact", head: true }).eq("hp", wa).eq("arah", "keluar").eq("topik", "arah_tim").gte("created_at", new Date(Date.now() - 24 * 36e5).toISOString());
+        if (!count) {
+          const t2 = `Halo ${pf.nama?.split(" ")[0] || ""} 🙏 WA ASRI khusus untuk melayani warga.\nUntuk koordinasi tim, gunakan menu *📋 Perintah & tugas* di aplikasi RASA (ada obrolan di setiap tugas), atau hubungi langsung lewat *WA pribadi* masing-masing.\nUntuk keperluan pribadi, gunakan menu *Lapor / urus untuk diri saya sendiri* di RASA.`;
+          try { const id = await balas(k, wa, t2); await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks: t2, wamid: id || null, topik: "arah_tim" }); } catch (_) {}
+        }
         continue;
       }
     }
