@@ -1,0 +1,52 @@
+/* =====================================================================
+   WHATSAPP OTOMATIS — WhatsApp Cloud API resmi (Meta), dijawab ASRI di server Supabase.
+   Gratis untuk uji coba: hanya membalas warga yang chat duluan (bukan WA blast).
+   Master mengisi kredensial Meta di sini (tidak lewat chat). Tim melihat kotak masuk WA.
+   ===================================================================== */
+const WA_HOOK=()=>CONFIG.url+'/functions/v1/wa-webhook';
+const APIW={
+ async konfig(){if(DEMO)return LS.get('wa_konfig',{aktif:false,verify_token:'demo123'});const {data,error}=await sb.from('wa_konfig').select('*').eq('id',1).maybeSingle();if(error)throw Error(errMsg(error));return data||{}},
+ async simpan(r){if(DEMO)return LS.set('wa_konfig',{...LS.get('wa_konfig',{}),...r});const {error}=await sb.from('wa_konfig').update({...r,diubah:new Date().toISOString()}).eq('id',1);if(error)throw Error(errMsg(error))},
+ async pesan(){if(DEMO)return LS.get('wa_pesan',[]);const {data,error}=await sb.from('wa_pesan').select('*').order('created_at',{ascending:false}).limit(300);if(error)throw Error(errMsg(error));return data||[]}
+};
+const waLokal=h=>'0'+String(h||'').replace(/^62/,'');
+const salinT=(t,ok)=>{try{navigator.clipboard.writeText(t);toast(ok||'Disalin')}catch(e){toast('Tekan lama untuk menyalin')}};
+
+async function vWaSetel(){if(!isMaster())return pop();let k={};try{k=await APIW.konfig()}catch(e){toast(e.message)}
+ const siap=!!(k.token&&k.phone_id);
+ render(bar('WhatsApp otomatis','Balasan ASRI di WA resmi RASA')+`<div class="w">
+ <div class="card"><div class="tog"><div><b>Balas otomatis</b><p class="muted">${siap?(k.aktif?'Menyala. ASRI menjawab warga yang chat ke WA RASA.':'Mati. Pesan masuk tetap tercatat, tidak dibalas.'):'Isi kredensial Meta dulu (langkah 3).'}</p></div><label class="sw"><input type="checkbox" ${k.aktif?'checked':''} ${siap?'':'disabled'} onchange="waAktif(this.checked)"><i></i></label></div>
+ ${k.terakhir_masuk?`<p class="muted" style="margin-top:6px">Pesan terakhir masuk: ${tglp(k.terakhir_masuk)}</p>`:'<p class="muted" style="margin-top:6px">Belum ada pesan masuk dari Meta.</p>'}
+ ${k.terakhir_galat?`<div class="warn" style="margin:8px 0 0"><b>Galat terakhir saat membalas:</b><br><span style="font-size:12px;word-break:break-all">${esc(k.terakhir_galat)}</span></div>`:''}</div>
+ <div class="note"><b>Gratis untuk uji coba.</b> ASRI hanya membalas warga yang chat duluan. Kabar status tetap lewat notifikasi aplikasi RASA. Pesan yang Bapak/tim ketik sendiri dari aplikasi WA Business tetap gratis.</div>
+ <div class="card"><b>1. Buat aplikasi di Meta</b><p class="muted" style="margin-top:4px">Buka <b>developers.facebook.com</b> → My Apps → Create App → pilih <b>Business</b> → tambahkan produk <b>WhatsApp</b>. Gunakan akun Meta Business Rumah Aspirasi.</p></div>
+ <div class="card"><b>2. Pasang webhook</b><p class="muted" style="margin-top:4px">Di WhatsApp → Configuration → Webhook → Edit, salin dua isian ini:</p>
+ <label class="lbl">Callback URL</label><div class="row"><input readonly value="${esc(WA_HOOK())}" style="flex:1;font-size:12px"><button class="btn o s" style="width:auto;margin:0" onclick="salinT('${esc(WA_HOOK())}')">Salin</button></div>
+ <label class="lbl">Verify token</label><div class="row"><input readonly value="${esc(k.verify_token||'')}" style="flex:1;font-size:12px"><button class="btn o s" style="width:auto;margin:0" onclick="salinT('${esc(k.verify_token||'')}')">Salin</button></div>
+ <p class="muted" style="margin-top:6px">Lalu di <b>Webhook fields</b>, aktifkan (Subscribe) <b>messages</b>.</p></div>
+ <div class="card"><b>3. Kredensial dari Meta</b><p class="muted" style="margin-top:4px">Ada di WhatsApp → API Setup. Disimpan aman di server, hanya akun master yang bisa melihat. ${k.token?'Token sudah tersimpan; kosongkan bila tidak ingin mengganti.':''}</p>
+ <label class="lbl">Phone number ID</label><input id="wa_pid" inputmode="numeric" value="${esc(k.phone_id||'')}" placeholder="Contoh: 1234567890123456">
+ <label class="lbl">Access token ${k.token?'<span class="pill selesai">tersimpan</span>':''}</label><input id="wa_tok" type="password" autocomplete="off" placeholder="${k.token?'•••••• (tidak diubah)':'Tempel access token'}">
+ <label class="lbl">App secret <span class="muted">(opsional, disarankan)</span> ${k.app_secret?'<span class="pill selesai">tersimpan</span>':''}</label><input id="wa_sec" type="password" autocomplete="off" placeholder="${k.app_secret?'•••••• (tidak diubah)':'Dari App settings → Basic'}">
+ <p class="muted" style="margin-top:6px">Token uji dari Meta berlaku 24 jam. Untuk pemakaian terus-menerus, buat token <b>System User</b> (permanen) di Business Settings.</p>
+ <button class="btn g" onclick="waSimpan()">Simpan kredensial</button></div>
+ <div class="card"><b>4. Uji</b><p class="muted" style="margin-top:4px">Selama uji coba, Meta memberi nomor uji gratis. Daftarkan nomor HP Bapak sebagai penerima uji di API Setup, lalu kirim "halo" ke nomor uji itu. Balasan ASRI harus muncul dan pesannya tercatat di <b>Kotak masuk WA</b>.</p>
+ <button class="btn o" onclick="push(vWaMasuk)">📱 Buka kotak masuk WA</button></div>
+ <div class="info">${ic('info',18)}<span>Untuk memakai nomor resmi 08132600811, sambungkan nomor itu di Meta (API Setup → Add phone number). Pilih cara yang tetap mengizinkan aplikasi WA Business di HP (Coexistence) bila ditawarkan.</span></div></div>`)}
+async function waAktif(v){try{await APIW.simpan({aktif:v});toast(v?'Balas otomatis menyala':'Balas otomatis dimatikan');STACK.pop();push(vWaSetel)}catch(e){toast(e.message)}}
+async function waSimpan(){const pid=$('#wa_pid').value.replace(/\D/g,''),tok=$('#wa_tok').value.trim(),sec=$('#wa_sec').value.trim();
+ if(!pid)return toast('Isi Phone number ID');const r={phone_id:pid};if(tok)r.token=tok;if(sec)r.app_secret=sec;
+ try{await APIW.simpan(r);toast('Kredensial tersimpan');STACK.pop();push(vWaSetel)}catch(e){toast(e.message)}}
+
+/* Kotak masuk WA untuk admin & master: semua percakapan dikelompokkan per nomor */
+async function vWaMasuk(){if(!isTim())return pop();let ps=[];try{ps=await APIW.pesan()}catch(e){toast(e.message)}
+ const g={};ps.forEach(p=>{(g[p.hp]=g[p.hp]||[]).push(p)});
+ const daftar=Object.entries(g).map(([hp,ls])=>({hp,ls,akhir:ls[0],nama:(ls.find(x=>x.nama)||{}).nama,butuh:ls[0].arah==='masuk'||ls.some(x=>x.arah==='keluar'&&['tim','duka','berkas'].includes(x.topik)&&+new Date(x.created_at)>Date.now()-864e5)}));
+ render(bar('Kotak masuk WA','WhatsApp resmi RASA')+`<div class="w">
+ ${isMaster()?`<button class="btn o s" style="margin:0 0 10px" onclick="push(vWaSetel)">⚙️ Pengaturan WhatsApp otomatis</button>`:''}
+ ${daftar.map(d=>`<div class="card li" onclick="push(()=>vWaChat('${d.hp}'))"><div><p class="k">${esc(waLokal(d.hp))}${d.butuh?' · <b style="color:var(--r)">perlu dibalas</b>':''}</p><h3 style="font-size:15px">${esc(d.nama||'Tanpa nama')}</h3><p>${d.akhir.arah==='keluar'?'ASRI: ':''}${esc(String(d.akhir.teks||'').slice(0,70))}</p></div><span class="muted" style="font-size:12px;white-space:nowrap">${tglp(d.akhir.created_at)}</span></div>`).join('')||'<div class="card empty">Belum ada pesan WhatsApp masuk.</div>'}
+ <div class="info">${ic('info',18)}<span>Pesan yang perlu manusia (kabar duka, minta bicara dengan tim, kirim foto/berkas) juga dikirim sebagai notifikasi ke HP tim. Balas langsung dari aplikasi WA Business.</span></div></div>`)}
+async function vWaChat(hp){const ps=(await APIW.pesan().catch(()=>[])).filter(p=>p.hp===hp).reverse(),nama=(ps.find(x=>x.nama)||{}).nama;
+ render(bar(esc(nama||waLokal(hp)),esc(waLokal(hp)))+`<div class="w">
+ ${ps.map(p=>`<div style="display:flex;justify-content:${p.arah==='masuk'?'flex-start':'flex-end'};margin:6px 0"><div style="max-width:82%;padding:9px 12px;border-radius:14px;background:${p.arah==='masuk'?'#fff':'#dcf8c6'};box-shadow:0 1px 2px rgba(0,0,0,.08);white-space:pre-line;font-size:14px">${esc(p.teks||'')}<div class="muted" style="font-size:11px;text-align:right;margin-top:3px">${p.arah==='keluar'?'ASRI · ':''}${tglp(p.created_at)}</div></div></div>`).join('')}
+ <a class="btn g" href="https://wa.me/${esc(hp)}" target="_blank">Balas lewat WhatsApp</a></div>`)}

@@ -8,3 +8,7 @@
 --    Trigger trg_csr_ke_pengeluaran: dana CSR bersumber "Dana pribadi" otomatis jadi pengeluaran
 --    (kategori "Dana CSR Rumah Aspirasi", sumber='csr'); ikut terhapus bila catatan kas CSR dihapus.
 -- Definisi lengkap: lihat Supabase > Database > Migrations.
+
+-- 3) WhatsApp otomatis (migrasi "wa_otomatis", "wa_konfig_app_secret"): tabel wa_konfig (master saja: token, phone_id,
+--    verify_token, app_secret, aktif) & wa_pesan (log masuk/keluar, dibaca tim). Edge Function wa-webhook (server/wa-webhook.ts,
+--    verify_jwt=false): verifikasi Meta, catat pesan, balasan ASRI kata kunci, cek status tiket (nomor harus cocok), notifikasi tim.

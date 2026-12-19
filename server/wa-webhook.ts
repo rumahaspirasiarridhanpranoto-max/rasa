@@ -1,0 +1,139 @@
+// Edge Function "wa-webhook": WhatsApp RASA otomatis lewat WhatsApp Cloud API resmi (Meta).
+// GET  -> verifikasi webhook dari Meta (hub.verify_token).
+// POST -> pesan masuk dari warga: dicatat, dibalas ASRI otomatis (gratis: hanya membalas warga yang chat duluan).
+// Kredensial (token, phone_id, app_secret) disimpan di tabel wa_konfig, diisi master dari aplikasi RASA.
+import { createClient } from "npm:@supabase/supabase-js@2";
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const APP = "https://rumahaspirasiarridhanpranoto-max.github.io/rasa/";
+const ALAMAT = "Jl. Masjid Baiturrahman No. 22, Berngam, Kec. Binjai Kota";
+
+const norm = (t: string) => " " + t.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ") + " ";
+const ada = (t: string, ks: string[]) => ks.some((k) => t.includes(k));
+const lokal = (wa: string) => "0" + wa.replace(/^62/, "");
+
+const MENU = `Halo, saya *ASRI* (Asisten Rumah Aspirasi) dari WhatsApp resmi RASA 🙏
+Balas dengan angka atau ketik pertanyaan:
+1. Urus dokumen Dukcapil (KTP, KK, akta)
+2. Lapor lampu jalan mati
+3. Jalan rusak, banjir, sampah
+4. Bansos & BPJS
+5. Ambulans gratis
+6. Janji temu dengan Bapak
+7. Cek status tiket (ketik kodenya, mis. DK-0012)
+8. Bicara dengan Tim Rumah Aspirasi
+
+Semua layanan *GRATIS*. Aplikasi RASA: ${APP}`;
+
+const ST: Record<string, string> = { diterima: "Laporan diterima", diverifikasi: "Diperiksa tim", kurang: "Berkas perlu dilengkapi", diteruskan: "Diteruskan ke dinas", diproses: "Diproses dinas", selesai: "Selesai", ditolak: "Tidak dapat ditindaklanjuti",
+  menunggu: "Menunggu", ditinjau: "Ditinjau tim", disetujui: "Disetujui", dijemput: "Sopir menuju lokasi", diantar: "Sedang diantar", batal: "Dibatalkan" };
+
+type Topik = { k: string; w: string[]; n?: string; r: string; tim?: boolean };
+const TOPIK: Topik[] = [
+  { k: "duka", w: [" meninggal", " wafat", " berpulang", " innalillahi", " inna lillahi", " kabar duka", " almarhum", " almarhumah", " melayat"],
+    r: `Innalillahi wa inna ilaihi raji'un. Turut berduka cita yang sedalam-dalamnya 🤲\nKabar ini sudah kami teruskan ke Tim Rumah Aspirasi. Mohon kirim *nama almarhum/ah* dan *alamat rumah duka*, tim akan segera menghubungi.\nBila keluarga perlu mengurus akta kematian, kami bisa bantu lewat aplikasi RASA menu Dukcapil.`, tim: true },
+  { k: "dukcapil", n: "1", w: [" ktp", " kk ", " kartu keluarga", " akta", " akte", " dukcapil", " domisili", " pindah", " kelahiran", " kematian"],
+    r: `Bantuan urus dokumen Dukcapil (KTP-el, KK, akta kelahiran, akta kematian, pindah, domisili) diajukan lewat aplikasi RASA menu *Dukcapil*: ${APP}\nDi sana tertulis syarat lengkapnya dan Bapak/Ibu cukup unggah foto berkas.\nCatatan: untuk *ubah data* (nama, tanggal lahir, dll.) wajib datang langsung ke Disdukcapil.` },
+  { k: "lampu", n: "2", w: [" lampu", " pju", " penerangan", " gelap"],
+    r: `Lapor lampu jalan mati lewat aplikasi RASA menu *Lampu jalan*: ${APP}\nSiapkan 1 foto lampu beserta tiangnya (ambil agak jauh agar posisinya terlihat), alamat lengkap, dan titik lokasi. Laporan diteruskan ke Dinas Perkim.` },
+  { k: "lingkungan", n: "3", w: [" jalan rusak", " berlubang", " banjir", " drainase", " parit", " selokan", " sampah", " gang "],
+    r: `Lapor jalan rusak, banjir/drainase, atau sampah lewat aplikasi RASA menu *Jalan & lingkungan*: ${APP}\nLampirkan foto dan titik lokasi. Laporan diteruskan ke dinas yang berwenang (Perkim, PU, atau DLH).` },
+  { k: "bansos", n: "4", w: [" bansos", " bpjs", " pkh", " bantuan sosial", " kis ", " blt"],
+    r: `Masalah bansos atau BPJS (bantuan berhenti, BPJS nonaktif) bisa dilaporkan lewat aplikasi RASA menu *Bansos & BPJS*: ${APP}\nLaporan diteruskan ke Dinas Sosial.` },
+  { k: "ambulans", n: "5", w: [" ambulans", " ambulan", " rumah sakit", " rujukan", " pasien"],
+    r: `🚑 Ambulans gratis untuk warga Kota Binjai dipesan lewat aplikasi RASA menu *Ambulans*: ${APP}\nJangkauan terjauh sampai RSUP Adam Malik Medan. Ambulans ini *tidak untuk membawa jenazah*.\nBila belum punya akun, minta relawan atau Tim Rumah Aspirasi memesankan.` },
+  { k: "janji", n: "6", w: [" janji", " ketemu", " bertemu", " jumpa", " jadwal bapak", " audiensi"],
+    r: `📅 Janji temu dengan Bapak Arridhan Pranoto diatur lewat aplikasi RASA menu *Janji temu*: ${APP}\nPilih jam kosong (Senin–Jumat), lalu tunggu persetujuan tim. Tempat: Rumah Aspirasi, ${ALAMAT}.` },
+  { k: "proposal", w: [" proposal", " sponsor", " undangan", " papan bunga", " sumbangan", " donasi", " pembangunan masjid"],
+    r: `Proposal, undangan, dan permintaan papan bunga diterima dalam bentuk berkas yang diserahkan langsung ke Rumah Aspirasi, ${ALAMAT}.\nTim akan mencatat dan meneruskannya. Tidak semua pengajuan dapat dibantu.` },
+  { k: "daftar", w: [" daftar", " akun", " login", " pin ", " lupa pin", " aplikasi", " download", " unduh"],
+    r: `Aplikasi RASA bisa dibuka langsung di: ${APP}\nDaftar cukup dengan nomor HP dan foto KTP Kota Binjai. Lupa PIN? Pilih "Lupa PIN" di halaman masuk.` },
+  { k: "tim", n: "8", w: [" admin", " tim ", " petugas", " bicara", " telepon", " hubungi", " manusia", " cs "],
+    r: `Baik, pesan Bapak/Ibu sudah kami teruskan ke Tim Rumah Aspirasi. Mohon tulis keperluannya dengan singkat, tim akan membalas di nomor ini pada jam kerja 🙏`, tim: true },
+];
+
+async function balas(k: any, ke: string, teks: string) {
+  const r = await fetch(`https://graph.facebook.com/v21.0/${k.phone_id}/messages`, {
+    method: "POST", headers: { Authorization: `Bearer ${k.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", to: ke, type: "text", text: { body: teks, preview_url: false } }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(JSON.stringify(j?.error || j).slice(0, 300));
+  return j?.messages?.[0]?.id as string | undefined;
+}
+
+async function cekTiket(kode: string, wa: string) {
+  const hp = lokal(wa);
+  const { data: l } = await db.from("laporan").select("kode,status,judul,dinas,pelapor:profiles!laporan_pelapor_id_fkey(hp)").eq("kode", kode).maybeSingle();
+  if (l) {
+    const pemilik = (l as any).pelapor?.hp?.replace(/\D/g, "");
+    if (pemilik !== hp) return `Tiket ${kode} ditemukan, tetapi tidak terdaftar atas nomor WhatsApp ini. Demi keamanan data, cek statusnya di aplikasi RASA menu "Laporan saya": ${APP}`;
+    return `Status tiket *${kode}*: *${ST[l.status] || l.status}*${l.status === "diteruskan" && l.dinas ? ` (${l.dinas})` : ""}.\nRincian lengkap ada di aplikasi RASA menu "Laporan saya".`;
+  }
+  const { data: a } = await db.from("ambulans").select("kode,status,pasien_hp,pemesan:profiles!ambulans_pemesan_id_fkey(hp)").eq("kode", kode).maybeSingle();
+  if (a) {
+    const cocok = [(a as any).pemesan?.hp, a.pasien_hp].some((x) => String(x || "").replace(/\D/g, "") === hp);
+    if (!cocok) return `Tiket ${kode} tidak terdaftar atas nomor WhatsApp ini. Cek di aplikasi RASA: ${APP}`;
+    return `Status ambulans *${kode}*: *${ST[a.status] || a.status}*.`;
+  }
+  return `Kode ${kode} tidak ditemukan. Pastikan penulisannya sama seperti di aplikasi (mis. DK-0012).`;
+}
+
+async function hmacOk(secret: string, raw: string, sig: string | null) {
+  if (!sig) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw)));
+  return "sha256=" + [...mac].map((b) => b.toString(16).padStart(2, "0")).join("") === sig;
+}
+
+Deno.serve(async (req) => {
+  const { data: k } = await db.from("wa_konfig").select("*").eq("id", 1).single();
+  const url = new URL(req.url);
+  if (req.method === "GET") {
+    const ok = url.searchParams.get("hub.mode") === "subscribe" && url.searchParams.get("hub.verify_token") === k?.verify_token;
+    return ok ? new Response(url.searchParams.get("hub.challenge") || "") : new Response("forbidden", { status: 403 });
+  }
+  if (req.method !== "POST") return new Response("ok");
+  const raw = await req.text();
+  if (k?.app_secret && !(await hmacOk(k.app_secret, raw, req.headers.get("x-hub-signature-256")))) return new Response("bad signature", { status: 401 });
+  let body: any = {};
+  try { body = JSON.parse(raw); } catch { return new Response("ok"); }
+  const val = body?.entry?.[0]?.changes?.[0]?.value;
+  const msgs = val?.messages || [];
+  for (const m of msgs) {
+    const wa = String(m.from || ""), nama = val?.contacts?.[0]?.profile?.name || null;
+    const teks = m.type === "text" ? String(m.text?.body || "") : m.type === "interactive" ? String(m.interactive?.button_reply?.title || m.interactive?.list_reply?.title || "") : `[${m.type}]`;
+    const { error: dup } = await db.from("wa_pesan").insert({ arah: "masuk", hp: wa, nama, teks, wamid: m.id });
+    if (dup) continue; // pesan sama dikirim ulang oleh Meta
+    await db.from("wa_konfig").update({ terakhir_masuk: new Date().toISOString() }).eq("id", 1);
+    if (!k?.aktif || !k?.token || !k?.phone_id) continue;
+
+    const t = norm(teks), angka = teks.trim().match(/^([1-8])\b/)?.[1];
+    const kode = teks.toUpperCase().match(/\b([A-Z]{2,3})\s?-\s?(\d{3,6})\b/);
+    let jawab = "", topik = "menu", keTim = false;
+    if (kode) { jawab = await cekTiket(`${kode[1]}-${kode[2]}`, wa); topik = "status"; }
+    else if (angka === "7") { jawab = "Silakan ketik kode tiketnya, misalnya *DK-0012*. Kode ada di aplikasi RASA menu \"Laporan saya\"."; topik = "status"; }
+    else {
+      const tp = TOPIK.find((x) => (angka && x.n === angka) || (!angka && ada(t, x.w)));
+      if (tp) { jawab = tp.r; topik = tp.k; keTim = !!tp.tim; }
+      else if (m.type !== "text") { jawab = "Terima kasih, berkasnya sudah kami terima dan diteruskan ke Tim Rumah Aspirasi.\n\n" + MENU; keTim = true; topik = "berkas"; }
+      else {
+        // pertanyaan di luar topik: jangan membanjiri menu, kirim menu paling sering 1x per 6 jam
+        const { count } = await db.from("wa_pesan").select("id", { count: "exact", head: true }).eq("hp", wa).eq("arah", "keluar").eq("topik", "menu").gte("created_at", new Date(Date.now() - 6 * 36e5).toISOString());
+        if (count) { keTim = true; topik = "tim"; jawab = ""; } else jawab = MENU;
+      }
+    }
+    if (keTim) {
+      try {
+        await db.rpc("push_kirim", { p_judul: topik === "duka" ? "🕊️ Kabar duka lewat WA" : "📱 WA RASA perlu dibalas", p_isi: `${nama || lokal(wa)}: ${teks.slice(0, 120)}`, p_url: "./#wa", p_peran: ["admin", "master"], p_kecuali: null, p_hanya: null });
+      } catch (_) { /* notifikasi gagal tidak menghentikan balasan */ }
+    }
+    if (!jawab) continue;
+    try {
+      const id = await balas(k, wa, jawab);
+      await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks: jawab, wamid: id || null, topik });
+    } catch (e) {
+      await db.from("wa_konfig").update({ terakhir_galat: `${new Date().toISOString()} ${String((e as Error).message)}` }).eq("id", 1);
+    }
+  }
+  return new Response("ok");
+});
