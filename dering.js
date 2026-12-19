@@ -22,7 +22,7 @@ const deringMenit=t=>Math.max(1,Math.floor((Date.now()-new Date(t))/6e4));
 async function deringCek(){
  if(typeof ME==='undefined'||!ME||!isTim()||LOCKED||document.hidden)return;
  let ls=[];try{ls=await APID.aktif()}catch(e){return}
- const tunda=LS.get('dering_tunda',{}),now=Date.now();ls=ls.filter(x=>!(tunda[x.id]>now));
+ const tunda=LS.get('dering_tunda',{}),now=Date.now();ls=ls.filter(x=>!(tunda[x.id]>now)&&(x.jenis!=='duka'||isMaster()));
  const el=$('#dering');
  if(!ls.length){if(el)el.remove();deringStop();DERING.tampil=false;return}
  const html=`<div style="text-align:center;margin-bottom:18px"><div class="dering-ikon">📞</div><h2 style="margin:10px 0 4px;color:#fff">${ls.length>1?ls.length+' hal menunggu ditangani':'Ada yang menunggu ditangani'}</h2><p style="color:#cbd5e1;margin:0">Ketuk salah satu untuk menangani sekarang</p><button id="dering_suara" class="btn" style="display:none;margin-top:12px" onclick="event.stopPropagation()">🔊 Ketuk untuk menyalakan suara</button></div>

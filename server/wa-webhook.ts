@@ -135,6 +135,70 @@ async function kirimAntri(k: any, hp: string) {
   return (data || []).length;
 }
 
+// ---- kabar duka: ASRI bertanya sampai data lengkap, lalu membuat kabar duka di RASA & memanggil master ----
+const KECM: Record<string, string[]> = { "Binjai Barat": ["Bandar Senembah", "Limau Mungkur", "Limau Sundai", "Paya Roba", "Suka Maju", "Suka Ramai"], "Binjai Kota": ["Berngam", "Binjai", "Kartini", "Pekan Binjai", "Satria", "Setia", "Tangsi"], "Binjai Selatan": ["Bhakti Karya", "Binjai Estate", "Pujidadi", "Rambung Barat", "Rambung Dalam", "Rambung Timur", "Tanah Merah", "Tanah Seribu"], "Binjai Timur": ["Dataran Tinggi", "Mencirim", "Sumber Karya", "Sumber Mulyorejo", "Tanah Tinggi", "Timbang Langkat", "Tunggurono"], "Binjai Utara": ["Cengkeh Turi", "Damai", "Jati Karya", "Jati Makmur", "Jati Negara", "Jati Utomo", "Kebun Lada", "Nangka", "Pahlawan"] };
+function cariWilayah(teks: string): { kec?: string; kel?: string } {
+  const n = norm(teks);
+  let kec: string | undefined;
+  for (const k of Object.keys(KECM)) if (n.includes(" " + k.toLowerCase() + " ") || n.includes(" kec " + k.toLowerCase().replace("binjai ", "") + " ") || n.includes(" kecamatan " + k.toLowerCase().replace("binjai ", "") + " ")) kec = k;
+  const cocok: [string, string][] = [];
+  for (const [k, kels] of Object.entries(KECM)) for (const l of kels) {
+    const ll = l.toLowerCase();
+    if (ll === "binjai" ? /( kel| kelurahan) binjai /.test(n) : n.includes(" " + ll + " ")) cocok.push([k, l]);
+  }
+  const pilih = cocok.sort((a, b) => b[1].length - a[1].length).find((c) => !kec || c[0] === kec);
+  return pilih ? { kec: pilih[0], kel: pilih[1] } : { kec };
+}
+const TANYA_DUKA: Record<number, string> = {
+  1: "Agar Bapak Arridhan Pranoto dan Tim Rumah Aspirasi bisa segera datang, mohon jawab 4 pertanyaan singkat 🙏\n\n*1/4* Siapa *nama almarhum/almarhumah*?",
+  2: "*2/4* Di mana *alamat rumah duka*? Sebutkan jalan/gang dan *kelurahannya*.",
+  21: "Mohon maaf, rumah duka berada di *kelurahan* apa? (contoh: Kel. Setia)",
+  3: "*3/4* Kapan dan di mana *dimakamkan*? (contoh: hari ini ba'da Zuhur di TPU Jl. Gunung Bendahara)",
+  4: "*4/4* Siapa *nama Bapak/Ibu* dan apa *hubungannya* dengan almarhum/ah? (contoh: Budi, anak)",
+};
+async function kirimTanya(k: any, wa: string, teks: string, topik: string) {
+  try { const id = await balas(k, wa, teks); await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks, wamid: id || null, topik }); } catch (e) {
+    await db.from("wa_konfig").update({ terakhir_galat: `${new Date().toISOString()} ${String((e as Error).message)}` }).eq("id", 1);
+  }
+}
+async function dukaSelesai(k: any, wa: string, nama: string | null, d: any) {
+  const { data: pf } = await db.from("profiles").select("id").eq("hp", lokal(wa)).maybeSingle();
+  const { data: mu } = await db.from("profiles").select("id").eq("master_utama", true).maybeSingle();
+  const hari = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+  const isi = [`Kabar dari: WA ASRI — ${nama || "-"} (${lokal(wa)})`, `Pelapor: ${d.pelapor || "-"}`, `Pemakaman: ${d.makam || "-"}`, d.awal ? `Pesan pertama: "${String(d.awal).slice(0, 300)}"` : ""].filter(Boolean).join("\n");
+  const { data: p, error } = await db.from("proposal").insert({ pengaju_id: pf?.id || mu?.id, jenis: "kemalangan", lembaga: d.nama, judul: "Duka cita: " + d.nama, isi, manfaat: "pribadi",
+    kecamatan: d.kec || "Belum jelas", kelurahan: d.kel || null, alamat: d.alamat || null, tgl_acara: hari, waktu_acara: d.makam || null,
+    kontak_nama: d.pelapor || nama || null, kontak_hp: lokal(wa), langsung: false }).select("id,kode").single();
+  if (error || !p) { await db.from("wa_konfig").update({ terakhir_galat: `${new Date().toISOString()} kabar duka gagal dicatat: ${error?.message}` }).eq("id", 1); return; }
+  await db.from("wa_duka").update({ langkah: 9, proposal_id: p.id }).eq("hp", wa);
+  try { await db.rpc("panggilan_buka", { p_jenis: "duka", p_ref: String(p.id), p_judul: "🕊️ Kabar duka · putuskan bantuan", p_isi: `${d.nama} · ${[d.kel, d.kec].filter(Boolean).join(", ")} · makam: ${d.makam || "-"}`, p_url: `./#pro-${p.id}` }); } catch (_) {}
+  // bonus gratis: bila master sedang tersambung dengan ASRI (chat dalam 24 jam), ringkasan juga masuk ke WA pribadinya
+  const ringkas = `🕊️ *KABAR DUKA LENGKAP* (${p.kode})\nAlmarhum/ah: *${d.nama}*\nRumah duka: ${d.alamat || "-"}${d.kel ? ", Kel. " + d.kel : ""}${d.kec ? ", Kec. " + d.kec : ""}\nPemakaman: ${d.makam || "-"}\nPelapor: ${d.pelapor || "-"} (${lokal(wa)})\n\nPutuskan karangan bunga / santunan di RASA: ${APP}#pro-${p.id}`;
+  for (const hp of await nomorMaster()) if (await jendelaBuka(hp)) { try { await balas(k, hp, ringkas); } catch (_) {} }
+  await kirimTanya(k, wa, `Terima kasih, data sudah lengkap 🙏\nKabar duka almarhum/ah *${d.nama}* sudah kami sampaikan langsung kepada Bapak Arridhan Pranoto. Tim Rumah Aspirasi akan menghubungi nomor ini.\n\nSemoga almarhum/ah husnul khatimah dan keluarga diberi ketabahan.`, "duka_selesai");
+}
+async function lanjutDuka(k: any, wa: string, nama: string | null, teks: string, m: any): Promise<boolean> {
+  const { data: st } = await db.from("wa_duka").select("*").eq("hp", wa).maybeSingle();
+  if (!st || st.langkah >= 9 || Date.now() - new Date(st.mulai).getTime() > 12 * 36e5) return false;
+  if (m.type !== "text") return true; // foto/stiker di tengah tanya-jawab: diam, tunggu jawaban teks
+  const t = teks.trim(), d = st.data || {};
+  if (/^(batal|stop|tidak jadi)$/i.test(t)) { await db.from("wa_duka").update({ langkah: 9 }).eq("hp", wa); await kirimTanya(k, wa, "Baik, dibatalkan. Bila perlu, ketik pesan kapan saja 🙏", "duka_batal"); return true; }
+  let next = st.langkah;
+  if (st.langkah === 1) { d.nama = t.slice(0, 120); next = 2; }
+  else if (st.langkah === 2 || st.langkah === 21) {
+    d.alamat = st.langkah === 2 ? t.slice(0, 300) : (d.alamat || "");
+    const w = cariWilayah(st.langkah === 21 ? t : t);
+    if (w.kel) { d.kel = w.kel; d.kec = w.kec; } else if (w.kec) d.kec = w.kec;
+    if (st.langkah === 21 && !w.kel) d.kel_ketik = t.slice(0, 60);
+    next = (!d.kel && st.langkah === 2) ? 21 : 3;
+  }
+  else if (st.langkah === 3) { d.makam = t.slice(0, 200); next = 4; }
+  else if (st.langkah === 4) { d.pelapor = t.slice(0, 120); next = 9; }
+  await db.from("wa_duka").update({ langkah: next, data: d }).eq("hp", wa);
+  if (next === 9) await dukaSelesai(k, wa, nama, d); else await kirimTanya(k, wa, TANYA_DUKA[next], "duka_tanya");
+  return true;
+}
+
 async function cekTiket(kode: string, wa: string) {
   const hp = lokal(wa);
   const { data: l } = await db.from("laporan").select("kode,status,judul,dinas,pelapor:profiles!laporan_pelapor_id_fkey(hp)").eq("kode", kode).maybeSingle();
@@ -200,7 +264,7 @@ Deno.serve(async (req) => {
       if (m.interactive?.button_reply?.id === "master_aktif") continue; // tombol "Tetap sambungkan": cukup memperpanjang 24 jam, tidak dibalas
       if (norm(teks).trim() === "aktif") {
         const sampai = new Date(Date.now() + 24 * 36e5).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", hour: "2-digit", minute: "2-digit" });
-        if (!n) { try { const id = await balas(k, wa, `✅ Siap, Pak. Kabar duka dari warga akan langsung saya teruskan ke WA ini sampai ${sampai} WIB.\nSebelum putus, saya kirim tombol pengingat. Bapak cukup ketuk tombolnya.`); await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks: "✅ penerusan kabar duka aktif", wamid: id || null, topik: "teruskan_duka" }); } catch (_) {} }
+        if (!n) { try { const id = await balas(k, wa, `✅ Siap, Pak. Sampai ${sampai} WIB, ringkasan kabar duka yang sudah lengkap juga saya kirim ke WA ini.\nTanpa itu pun, kabar duka tetap masuk ke aplikasi RASA dengan layar dering.`); await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks: "✅ penerusan kabar duka aktif", wamid: id || null, topik: "teruskan_duka" }); } catch (_) {} }
         continue;
       }
     }
@@ -218,18 +282,13 @@ Deno.serve(async (req) => {
       }
     }
 
-    // kabar duka: teruskan ke WA pribadi master (juga pesan lanjutan warga yang sama dalam 6 jam)
-    if (k.teruskan_duka !== false) {
-      const tn = norm(teks), dk = TOPIK.find((x) => x.k === "duka")!;
-      const kenaDuka = ada(tn, dk.w);
-      let lanjutan = false;
-      if (!kenaDuka) {
-        const { count } = await db.from("wa_pesan").select("id", { count: "exact", head: true }).eq("hp", wa).eq("arah", "keluar").eq("topik", "duka").gte("created_at", new Date(Date.now() - 6 * 36e5).toISOString());
-        lanjutan = !!count && tn.trim().length >= 8; // "ok", "makasih" tidak diteruskan
-      }
-      if (kenaDuka || lanjutan) {
-        await teruskanKeMaster(k, `🕊️ *${lanjutan ? "Lanjutan kabar duka" : "KABAR DUKA"}* masuk ke WA ASRI\nDari: ${nama || "-"} (${lokal(wa)})\n\n"${teks.slice(0, 700)}"\n\nBuka RASA untuk menindaklanjuti: ${APP}#wa`);
-      }
+    // kabar duka: tanya-jawab sampai lengkap (tanpa perlu master menekan apa pun)
+    if (await lanjutDuka(k, wa, nama, teks, m)) continue;
+    if (k.teruskan_duka !== false && m.type === "text" && ada(norm(teks), TOPIK.find((x) => x.k === "duka")!.w)) {
+      await db.from("wa_duka").upsert({ hp: wa, langkah: 1, data: { awal: teks.slice(0, 500) }, mulai: new Date().toISOString(), proposal_id: null });
+      await kirimTanya(k, wa, "Innalillahi wa inna ilaihi raji'un. Turut berduka cita yang sedalam-dalamnya 🤲\n\n" + TANYA_DUKA[1], "duka");
+      try { await db.rpc("push_kirim", { p_judul: "🕊️ Kabar duka masuk lewat WA", p_isi: `${nama || lokal(wa)}: ${teks.slice(0, 120)} · ASRI sedang melengkapi data`, p_url: "./#wa", p_peran: ["admin", "master"], p_kecuali: null, p_hanya: null }); } catch (_) {}
+      continue;
     }
 
     const ft = await fiturUntuk(wa), mn = menuDari(ft), MENU = mn.teks;
@@ -277,7 +336,7 @@ Deno.serve(async (req) => {
         await db.rpc("push_kirim", { p_judul: topik === "duka" ? "🕊️ Kabar duka lewat WA" : "📱 WA RASA perlu dibalas", p_isi: `${nama || lokal(wa)}: ${teks.slice(0, 120)}`, p_url: "./#wa", p_peran: ["admin", "master"], p_kecuali: null, p_hanya: null });
       } catch (_) { /* notifikasi gagal tidak menghentikan balasan */ }
       // warga menunggu manusia: dering ulang di aplikasi tim sampai ada yang mengambil alih / membalas
-      if (topik === "tim" || topik === "duka") {
+      if (topik === "tim") {
         try { await db.rpc("panggilan_buka", { p_jenis: "wa", p_ref: wa, p_judul: topik === "duka" ? "🕊️ Kabar duka belum ditanggapi" : "💬 Warga ingin bicara dengan tim", p_isi: `${nama || lokal(wa)}: ${teks.slice(0, 100)}`, p_url: `./#wap-${wa}` }); } catch (_) {}
       }
     }
