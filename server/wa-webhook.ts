@@ -29,6 +29,8 @@ const ST: Record<string, string> = { diterima: "Laporan diterima", diverifikasi:
 
 type Topik = { k: string; w: string[]; n?: string; r: string; tim?: boolean };
 const TOPIK: Topik[] = [
+  { k: "ktp_hilang", w: [], r: `Bisa, Bapak/Ibu. Untuk *KTP-el hilang*, siapkan:\n1. Foto *Kartu Keluarga*\n2. *Surat kehilangan dari kepolisian* (bisa diurus di Polsek terdekat)\n\nLalu ajukan lewat aplikasi RASA: menu *Dukcapil* → *KTP-el* → *Hilang*: ${APP}\nTim Rumah Aspirasi akan memeriksa berkas dan meneruskannya ke Disdukcapil. Belum punya akun atau kesulitan? Balas *8* untuk dibantu tim.` },
+  { k: "kk_hilang", w: [], r: `Bisa, Bapak/Ibu. Untuk *Kartu Keluarga hilang/rusak*, siapkan foto KK lama (bila ada) dan *surat kehilangan dari kepolisian* (bila hilang). Ajukan lewat aplikasi RASA menu *Dukcapil* → *Kartu Keluarga* → *Hilang/Rusak*: ${APP}` },
   { k: "duka", w: [" meninggal", " wafat", " berpulang", " innalillahi", " inna lillahi", " kabar duka", " almarhum", " almarhumah", " melayat"],
     r: `Innalillahi wa inna ilaihi raji'un. Turut berduka cita yang sedalam-dalamnya 🤲\nKabar ini sudah kami teruskan ke Tim Rumah Aspirasi. Mohon kirim *nama almarhum/ah* dan *alamat rumah duka*, tim akan segera menghubungi.\nBila keluarga perlu mengurus akta kematian, kami bisa bantu lewat aplikasi RASA menu Dukcapil.`, tim: true },
   { k: "dukcapil", n: "1", w: [" ktp", " kk ", " kartu keluarga", " akta", " akte", " dukcapil", " domisili", " pindah", " kelahiran", " kematian"],
@@ -120,7 +122,9 @@ Deno.serve(async (req) => {
     if (kode) { jawab = await cekTiket(`${kode[1]}-${kode[2]}`, wa); topik = "status"; }
     else if (angka === "7") { jawab = "Silakan ketik kode tiketnya, misalnya *DK-0012*. Kode ada di aplikasi RASA menu \"Laporan saya\"."; topik = "status"; }
     else {
-      const tp = TOPIK.find((x) => (angka && x.n === angka) || (!angka && ada(t, x.w)));
+      const hilang = ada(t, [" hilang", " kehilangan", " hilangnya"]);
+      const khusus = !angka && hilang ? (ada(t, [" ktp", " e ktp", " kartu tanda"]) ? "ktp_hilang" : ada(t, [" kk ", " kartu keluarga"]) ? "kk_hilang" : "") : "";
+      const tp = khusus ? TOPIK.find((x) => x.k === khusus) : TOPIK.find((x) => (angka && x.n === angka) || (!angka && ada(t, x.w)));
       if (tp) { jawab = tp.r; topik = tp.k; keTim = !!tp.tim; }
       else if (m.type !== "text") { jawab = "Terima kasih, berkasnya sudah kami terima dan diteruskan ke Tim Rumah Aspirasi.\n\n" + MENU; keTim = true; topik = "berkas"; }
       else {
