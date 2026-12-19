@@ -1,0 +1,111 @@
+/* =====================================================================
+   PERINTAH & TUGAS — arah komunikasi teratur:
+   Master → memilih admin yang menjalankan.  Admin → mengerjakan sendiri, atau menugaskan tim
+   di kelurahan yang sama (atau perbantuan tim dari kelurahan lain di kecamatan yang sama).
+   Tim mengerjakan & melapor. Obrolan di dalam aplikasi atau lewat WA pribadi masing-masing (bukan ASRI).
+   ===================================================================== */
+const TST={baru:'Menunggu diterima',diterima:'Diterima',dikerjakan:'Sedang dikerjakan',selesai:'Selesai',batal:'Dibatalkan'};
+const TPILL={baru:'menunggu',diterima:'ditinjau',dikerjakan:'diproses',selesai:'selesai',batal:'batal'};
+const TPRI={biasa:'Biasa',penting:'⚠️ Penting',darurat:'🚨 Darurat'};
+const APIT={
+ async semua(){if(DEMO)return LS.get('tugas',[]).slice().reverse();const {data,error}=await sb.from('tugas').select('*').order('updated_at',{ascending:false}).limit(300);if(error)throw Error(errMsg(error));return data||[]},
+ async satu(id){if(DEMO)return LS.get('tugas',[]).find(x=>x.id==id);const {data,error}=await sb.from('tugas').select('*').eq('id',id).single();if(error)throw Error(errMsg(error));return data},
+ async buat(p){if(DEMO){const ls=LS.get('tugas',[]),id=ls.length+1,tj=LS.get('users',[]).find(u=>u.id===p.untuk)||{},t=nowISO(),sendiri=tj.id===ME.id;
+   ls.push({...p,id,kode:'TG-'+String(id).padStart(4,'0'),dari:ME.id,dari_nama:ME.nama,pj:tj.role==='relawan'?ME.id:tj.id,pj_nama:tj.role==='relawan'?ME.nama:tj.nama,pemegang:tj.id,pemegang_nama:tj.nama,pemegang_peran:tj.role,perbantuan:tj.role==='relawan'&&tj.kelurahan!==p.kelurahan,status:sendiri?'dikerjakan':'baru',bukti:[],terlibat:[ME.id,tj.id],riwayat:[{t,oleh:ME.id,nama:ME.nama,aksi:'dibuat',catatan:sendiri?'Dikerjakan sendiri':'Perintah untuk '+tj.nama}],created_at:t,updated_at:t});LS.set('tugas',ls);return id}
+  const {data,error}=await sb.rpc('tugas_buat',{p});if(error)throw Error(errMsg(error));return data},
+ async aksi(id,aksi,catatan,untuk,bukti){if(DEMO){const ls=LS.get('tugas',[]),x=ls.find(y=>y.id==id),t=nowISO();
+   if(aksi==='teruskan'){const tj=LS.get('users',[]).find(u=>u.id===untuk);Object.assign(x,{pj:ME.id,pj_nama:ME.nama,pemegang:tj.id,pemegang_nama:tj.nama,pemegang_peran:'relawan',status:'baru',terlibat:[...new Set([...x.terlibat,tj.id])]})}
+   else if(aksi==='terima')x.status='diterima';else if(aksi==='kerjakan')x.status='dikerjakan';else if(aksi==='selesai'){x.status='selesai';x.bukti=[...x.bukti,...(bukti||[])]}else if(aksi==='lapor')x.bukti=[...x.bukti,...(bukti||[])];else if(aksi==='batal')x.status='batal';
+   else if(aksi==='kembalikan')Object.assign(x,{pemegang:x.pj||x.dari,pemegang_nama:x.pj_nama||x.dari_nama,status:'diterima'});
+   x.riwayat.push({t,oleh:ME.id,nama:ME.nama,aksi,catatan:catatan||null});x.updated_at=t;LS.set('tugas',ls);return}
+  const {error}=await sb.rpc('tugas_aksi',{p_id:id,p_aksi:aksi,p_catatan:catatan||null,p_untuk:untuk||null,p_bukti:bukti||null});if(error)throw Error(errMsg(error))},
+ async kontak(id){if(DEMO){const x=LS.get('tugas',[]).find(y=>y.id==id);return LS.get('users',[]).filter(u=>x.terlibat.includes(u.id)&&u.id!==ME.id).map(u=>({id:u.id,nama:u.nama,hp:u.hp,peran:u.role}))}
+  const {data}=await sb.rpc('tugas_kontak',{p_id:id});return data||[]},
+ async unggah(img){if(DEMO)return img;const p=`${ME.id}/tugas/${Date.now()}_${Math.random().toString(36).slice(2,6)}.jpg`;const {error}=await sb.storage.from('foto').upload(p,dataURLtoBlob(img),{contentType:'image/jpeg'});if(error)throw Error('Gagal mengunggah foto: '+error.message);return p},
+ async url(paths){const m={};if(!paths?.length)return m;if(DEMO){paths.forEach(p=>m[p]=p);return m}const {data}=await sb.storage.from('foto').createSignedUrls(paths,3600);(data||[]).forEach(x=>{if(x.signedUrl&&!x.error)m[x.path]=x.signedUrl});return m}
+};
+const tLewat=t=>t.batas&&!['selesai','batal'].includes(t.status)&&new Date(t.batas)<new Date();
+const tBatas=t=>t.batas?new Date(t.batas).toLocaleString('id-ID',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+const tLokasi=t=>[t.kelurahan,t.kecamatan].filter(Boolean).join(', ');
+function tItem(t){return `<div class="card li" onclick="push(()=>vTugasDetail(${t.id}))"><div><p class="k">${t.kode||''}${t.prioritas!=='biasa'?' · <b style="color:var(--r)">'+TPRI[t.prioritas]+'</b>':''}${tLewat(t)?' · <b style="color:var(--r)">lewat batas</b>':''}</p><h3>${esc(t.judul)}</h3><p>${esc(tLokasi(t)||'')}${t.pemegang_nama?' · 👤 '+esc(t.pemegang_nama)+(t.perbantuan?' (perbantuan)':''):''}</p></div><span class="pill ${TPILL[t.status]}">${TST[t.status]}</span></div>`}
+async function tugasBadge(){try{const ls=await APIT.semua();return ls.filter(t=>t.pemegang===ME.id&&['baru','diterima','dikerjakan'].includes(t.status)).length}catch(e){return 0}}
+
+let TTAB='saya';
+async function vTugas(){let ls=[];try{ls=await APIT.semua()}catch(e){toast(e.message)}
+ const tabs=[['saya','Untuk saya'],['dari','Dari saya'],...(isTim()?[['semua','Semua']]:[])];
+ const f=TTAB==='saya'?ls.filter(t=>t.pemegang===ME.id):TTAB==='dari'?ls.filter(t=>t.dari===ME.id||t.pj===ME.id):ls;
+ const buka=f.filter(t=>!['selesai','batal'].includes(t.status)),tutup=f.filter(t=>['selesai','batal'].includes(t.status));
+ render(bar('Perintah & tugas',isMaster()?'Beri perintah ke admin, pantau sampai selesai':ME.role==='admin'?'Kerjakan sendiri atau tugaskan tim di wilayahnya':'Tugas untuk Anda dari admin')+`<div class="w">
+ ${isTim()?`<button class="btn" style="margin:0 0 12px" onclick="TDRAFT=null;push(vTugasBaru)">＋ ${isMaster()?'Beri perintah ke admin':'Buat tugas'}</button>`:''}
+ <div class="chips" style="margin-bottom:12px">${tabs.map(([k,n])=>`<span class="chip ${TTAB===k?'on':''}" onclick="TTAB='${k}';STACK.pop();push(vTugas)">${n}</span>`).join('')}</div>
+ ${buka.map(tItem).join('')||'<div class="card empty">Tidak ada tugas yang berjalan.</div>'}
+ ${tutup.length?`<h3 class="sec">Sudah ditutup</h3>${tutup.slice(0,30).map(tItem).join('')}`:''}</div>`)}
+
+// ---------- buat perintah / tugas ----------
+let TDRAFT=null,TFOTO=[];
+async function vTugasBaru(pre){if(!isTim())return pop();if(!TDRAFT){TDRAFT={judul:'',isi:'',kecamatan:'',kelurahan:'',batas:'',prioritas:'biasa',untuk:'',...(pre||{})};TFOTO=[]}
+ const d=TDRAFT,tm=(await API.tim().catch(()=>[])).filter(t=>t.status==='aktif'||!t.status);
+ let pilih='';
+ if(isMaster()){const ad=tm.filter(t=>t.role==='admin');
+  pilih=`<label class="lbl">Admin yang menjalankan</label>${ad.map(a=>`<div class="card li" style="${d.untuk===a.id?'border:2px solid var(--b)':''}" onclick="tSet('untuk','${a.id}')"><div><h3>${esc(a.nama)}</h3><p>Admin${a.kecamatan?' · '+esc(a.kecamatan):''}</p></div><span class="pill ${d.untuk===a.id?'selesai':''}">${d.untuk===a.id?'✓ Dipilih':'Pilih'}</span></div>`).join('')||'<div class="card empty">Belum ada akun admin.</div>'}`}
+ else{const rl=tm.filter(t=>t.role==='relawan'),sama=rl.filter(t=>d.kelurahan&&t.kelurahan===d.kelurahan&&t.kecamatan===d.kecamatan),bantu=rl.filter(t=>d.kecamatan&&t.kecamatan===d.kecamatan&&t.kelurahan!==d.kelurahan);
+  const baris=(t,lbl)=>`<div class="card li" style="${d.untuk===t.id?'border:2px solid var(--b)':''}" onclick="tSet('untuk','${t.id}')"><div><h3>${esc(t.nama)}</h3><p>${esc(t.kelurahan||'')}${lbl?' · <b>'+lbl+'</b>':''}</p></div><span class="pill ${d.untuk===t.id?'selesai':''}">${d.untuk===t.id?'✓ Dipilih':'Pilih'}</span></div>`;
+  pilih=`<label class="lbl">Siapa yang mengerjakan</label><div class="card li" style="${d.untuk===ME.id?'border:2px solid var(--b)':''}" onclick="tSet('untuk','${ME.id}')"><div><h3>🙋 Saya kerjakan sendiri</h3><p>Tanpa menugaskan tim</p></div><span class="pill ${d.untuk===ME.id?'selesai':''}">${d.untuk===ME.id?'✓ Dipilih':'Pilih'}</span></div>
+  ${!d.kecamatan?'<p class="muted">Pilih kecamatan & kelurahan dulu untuk melihat tim di wilayah itu.</p>':`<p class="muted" style="margin:10px 0 6px">Tim di Kel. ${esc(d.kelurahan||'-')}</p>${sama.map(t=>baris(t,'')).join('')||'<div class="card empty" style="padding:12px">Belum ada tim di kelurahan ini.</div>'}
+  <p class="muted" style="margin:10px 0 6px">Perbantuan dari kelurahan lain di Kec. ${esc(d.kecamatan)}</p>${bantu.map(t=>baris(t,'perbantuan')).join('')||'<div class="card empty" style="padding:12px">Tidak ada tim lain di kecamatan ini. Kerjakan sendiri.</div>'}`}`}
+ render(bar(isMaster()?'Beri perintah':'Buat tugas',isMaster()?'Pilih admin yang menjalankan':'Hanya tim di wilayah yang sama')+`<div class="w"><div class="card">
+ <label class="lbl" style="margin-top:0">Perintah singkat</label><input id="tj" value="${esc(d.judul)}" placeholder="Contoh: Bereskan lampu jalan mati di Gang Mawar" oninput="TDRAFT.judul=this.value">
+ <label class="lbl">Rincian (opsional)</label><textarea id="ti" placeholder="Apa yang perlu dilakukan, siapa yang dihubungi…" oninput="TDRAFT.isi=this.value">${esc(d.isi)}</textarea>
+ <label class="lbl">Kecamatan</label><select onchange="TDRAFT.kecamatan=this.value;TDRAFT.kelurahan='';TDRAFT.untuk=TDRAFT.untuk===ME.id||isMaster()?TDRAFT.untuk:'';STACK.pop();push(vTugasBaru)"><option value="">Pilih kecamatan</option>${Object.keys(KEC).map(k=>`<option ${d.kecamatan===k?'selected':''}>${k}</option>`).join('')}</select>
+ ${d.kecamatan?`<label class="lbl">Kelurahan</label><select onchange="TDRAFT.kelurahan=this.value;TDRAFT.untuk=TDRAFT.untuk===ME.id||isMaster()?TDRAFT.untuk:'';STACK.pop();push(vTugasBaru)"><option value="">Pilih kelurahan</option>${(KEC[d.kecamatan]||[]).map(k=>`<option ${d.kelurahan===k?'selected':''}>${k}</option>`).join('')}</select>`:''}
+ <label class="lbl">Batas waktu (opsional)</label><input type="datetime-local" value="${esc(d.batas)}" onchange="TDRAFT.batas=this.value">
+ <label class="lbl">Tingkat</label><div class="chips">${Object.entries(TPRI).map(([k,n])=>`<span class="chip ${d.prioritas===k?'on':''}" onclick="tSet('prioritas','${k}')">${n}</span>`).join('')}</div>
+ <label class="lbl">Foto (opsional, maks 3)</label><div class="ph">${TFOTO.map((f,i)=>`<img src="${f}" onclick="TFOTO.splice(${i},1);STACK.pop();push(vTugasBaru)">`).join('')}</div>${TFOTO.length<3?`<button class="btn o s" onclick="tFoto()">📷 Tambah foto</button>`:''}
+ </div>${pilih}
+ <button class="btn g" onclick="tKirim()">${isMaster()?'Kirim perintah':'Simpan tugas'}</button></div>`)}
+function tSet(k,v){TDRAFT[k]=v;STACK.pop();push(vTugasBaru)}
+async function tFoto(){const f=await pilihFoto();if(f){TFOTO.push(f);STACK.pop();push(vTugasBaru)}}
+async function tKirim(){const d=TDRAFT;if(!d.judul.trim())return toast('Tulis perintahnya dulu');if(!d.kecamatan)return toast('Pilih kecamatan');if(!d.untuk)return toast(isMaster()?'Pilih admin yang menjalankan':'Pilih siapa yang mengerjakan');
+ const b=event.target;b.disabled=true;b.textContent='Mengirim…';
+ try{const foto=[];for(const f of TFOTO)foto.push(await APIT.unggah(f));const id=await APIT.buat({...d,batas:d.batas?new Date(d.batas).toISOString():'',foto});TDRAFT=null;TFOTO=[];toast(d.untuk===ME.id?'Tugas dicatat, selamat bekerja':'Terkirim, penerima mendapat notifikasi');STACK.pop();push(()=>vTugasDetail(id))}
+ catch(e){toast(e.message);b.disabled=false;b.textContent='Kirim'}}
+
+// ---------- detail ----------
+async function vTugasDetail(id){let t;try{t=await APIT.satu(id)}catch(e){toast(e.message);return pop()}
+ const [m,kt]=await Promise.all([APIT.url([...(t.foto||[]),...(t.bukti||[])]),APIT.kontak(id).catch(()=>[])]);
+ const saya=t.pemegang===ME.id,buka=!['selesai','batal'].includes(t.status),adm=['admin','master'].includes(ME.role);
+ const tb=(f,txt,cls='')=>`<button class="btn ${cls} s" style="margin:4px 0" onclick="${f}">${txt}</button>`;
+ let aksi='';
+ if(buka&&saya){
+  if(t.status==='baru')aksi=tb(`tAksi(${id},'terima')`,'👍 Terima tugas','g');
+  else if(t.status==='diterima'&&adm)aksi=tb(`tAksi(${id},'kerjakan')`,'🙋 Kerjakan sendiri','g')+tb(`push(()=>vTugasTeruskan(${id}))`,'👥 Tugaskan ke tim di wilayah','o');
+  else if(t.status==='diterima')aksi=tb(`tAksi(${id},'kerjakan')`,'▶️ Mulai kerjakan','g')+tb(`tAksi(${id},'kembalikan',1)`,'↩️ Tidak sanggup, kembalikan ke admin','o');
+  else if(t.status==='dikerjakan')aksi=tb(`tLapor(${id},'lapor')`,'📷 Kirim kabar/foto perkembangan','o')+tb(`tLapor(${id},'selesai')`,'✅ Tandai selesai (dengan foto bukti)','g');}
+ if(buka&&(t.dari===ME.id||isMaster()))aksi+=tb(`tAksi(${id},'batal',1)`,'✖️ Batalkan perintah','o');
+ const log=(t.riwayat||[]).slice().reverse();
+ render(bar(t.kode||'Tugas',TST[t.status])+`<div class="w">
+ <div class="card"><p class="k">${TPRI[t.prioritas]}${tLewat(t)?' · <b style="color:var(--r)">lewat batas</b>':''}</p><h3>${esc(t.judul)}</h3>${t.isi?`<p style="white-space:pre-line">${esc(t.isi)}</p>`:''}
+ ${tLokasi(t)?`<p class="muted">📍 ${esc(tLokasi(t))}</p>`:''}${t.batas?`<p class="muted">⏰ Batas: ${tBatas(t)}</p>`:''}
+ <p class="muted">Dari <b>${esc(t.dari_nama||'-')}</b>${t.pj_nama&&t.pj!==t.dari?' · penanggung jawab <b>'+esc(t.pj_nama)+'</b>':''}</p>
+ <p>👤 Dipegang <b>${saya?'Anda':esc(t.pemegang_nama||'-')}</b>${t.perbantuan?' <span class="pill">perbantuan</span>':''} · <span class="pill ${TPILL[t.status]}">${TST[t.status]}</span></p>
+ ${(t.foto||[]).length?`<div class="ph">${t.foto.map(p=>m[p]?`<a href="${m[p]}" target="_blank"><img src="${m[p]}"></a>`:'').join('')}</div>`:''}
+ ${(t.bukti||[]).length?`<p class="muted" style="margin-top:8px">Foto dari lapangan</p><div class="ph">${t.bukti.map(p=>m[p]?`<a href="${m[p]}" target="_blank"><img src="${m[p]}"></a>`:'').join('')}</div>`:''}</div>
+ ${aksi?`<div class="card">${aksi}</div>`:''}
+ ${kt.length?`<div class="card"><b>Hubungi langsung lewat WA pribadi</b><p class="muted" style="font-size:12px">Koordinasi tim tidak lewat WA ASRI.</p>${kt.filter(k=>k.hp).map(k=>`<a class="btn o s" style="margin:4px 0" target="_blank" href="${waLink(k.hp,'['+(t.kode||'Tugas')+'] '+t.judul+'\n')}">${ic('wa',16)} ${esc(k.nama)} (${k.peran==='relawan'?'tim':k.peran})</a>`).join('')}</div>`:''}
+ <div class="card"><b>Obrolan & riwayat</b>
+ ${buka||isMaster()?`<textarea id="tg_psn" placeholder="Tulis pesan untuk semua yang terlibat…" style="margin-top:8px"></textarea><button class="btn s" onclick="tPesan(${id})">Kirim pesan</button>`:''}
+ ${log.map(r=>`<div style="padding:8px 0;border-top:1px solid #eef0f5"><p style="margin:0;font-size:13px"><b>${esc(r.nama||'')}</b> <span class="muted">· ${new Date(r.t).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span></p><p style="margin:2px 0 0;white-space:pre-line">${r.aksi==='pesan'?'💬 '+esc(r.catatan||''):'<i>'+esc(({dibuat:'Membuat perintah',terima:'Menerima tugas',kerjakan:'Mulai mengerjakan',diteruskan:'Menugaskan',teruskan:'Menugaskan',lapor:'Mengirim kabar perkembangan',selesai:'Menandai selesai',kembalikan:'Mengembalikan tugas',batal:'Membatalkan'})[r.aksi]||r.aksi)+'</i>'+(r.catatan&&r.aksi!=='pesan'?' — '+esc(r.catatan):'')}</p></div>`).join('')}</div></div>`)}
+async function tAksi(id,aksi,tanya){let c=null;if(tanya){c=prompt(aksi==='batal'?'Alasan membatalkan (opsional):':'Alasan (opsional):');if(c===null)return}
+ try{await APIT.aksi(id,aksi,c);toast('Tersimpan');STACK.pop();push(()=>vTugasDetail(id))}catch(e){toast(e.message)}}
+async function tPesan(id){const t=$('#tg_psn').value.trim();if(!t)return toast('Tulis pesan dulu');const b=event.target;b.disabled=true;try{await APIT.aksi(id,'pesan',t);STACK.pop();push(()=>vTugasDetail(id))}catch(e){toast(e.message);b.disabled=false}}
+async function tLapor(id,aksi){const fs=[];if(aksi==='selesai'||confirm('Lampirkan foto?')){const f=await pilihFoto();if(f)fs.push(f);else if(aksi==='selesai'&&!confirm('Tandai selesai tanpa foto bukti?'))return}
+ const c=prompt(aksi==='selesai'?'Catatan penyelesaian (opsional):':'Kabar perkembangan:');if(c===null)return;
+ try{const bukti=[];for(const f of fs)bukti.push(await APIT.unggah(f));await APIT.aksi(id,aksi,c,null,bukti);toast(aksi==='selesai'?'Tugas selesai, pemberi perintah dikabari':'Kabar terkirim');STACK.pop();push(()=>vTugasDetail(id))}catch(e){toast(e.message)}}
+async function vTugasTeruskan(id){const t=await APIT.satu(id),tm=(await API.tim().catch(()=>[])).filter(x=>x.role==='relawan'&&(x.status==='aktif'||!x.status));
+ const sama=tm.filter(x=>x.kecamatan===t.kecamatan&&x.kelurahan===t.kelurahan),bantu=tm.filter(x=>x.kecamatan===t.kecamatan&&x.kelurahan!==t.kelurahan);
+ const baris=(x,p)=>`<div class="card li" onclick="tTeruskan(${id},'${x.id}','${esc(x.nama)}')"><div><h3>${esc(x.nama)}</h3><p>${esc(x.kelurahan||'')}${p?' · <b>perbantuan</b>':''}</p></div><span class="pill">Pilih</span></div>`;
+ render(bar('Tugaskan ke tim',`${esc(t.kode)} · ${esc(tLokasi(t)||'lokasi belum diisi')}`)+`<div class="w">
+ ${!t.kecamatan?'<div class="note">Tugas ini belum punya lokasi kecamatan, jadi belum bisa ditugaskan ke tim. Kerjakan sendiri.</div>':`
+ <h3 class="sec">Tim di Kel. ${esc(t.kelurahan||'-')}</h3>${sama.map(x=>baris(x,0)).join('')||'<div class="card empty">Belum ada tim di kelurahan ini.</div>'}
+ <h3 class="sec">Perbantuan · Kec. ${esc(t.kecamatan)}</h3>${bantu.map(x=>baris(x,1)).join('')||'<div class="card empty">Tidak ada tim lain di kecamatan ini.</div>'}`}</div>`)}
+async function tTeruskan(id,uid,nm){if(!confirm('Tugaskan ke '+nm+'?'))return;try{await APIT.aksi(id,'teruskan',null,uid);toast('Ditugaskan ke '+nm);STACK.pop();STACK.pop();push(()=>vTugasDetail(id))}catch(e){toast(e.message)}}
