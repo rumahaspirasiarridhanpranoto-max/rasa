@@ -17,6 +17,12 @@ const APIW={
 };
 const waErr=d=>{const m=d?.error;return m==='DITANGANI'?`Percakapan ini sedang ditangani ${d.oleh||'petugas lain'}`:m==='BELUM_DIAMBIL'?'Ambil alih percakapan ini dulu sebelum membalas':m==='LEWAT_24_JAM'?'Sudah lewat 24 jam sejak pesan warga, tidak bisa dibalas gratis':m||'Gagal'};
 const waAktifP=p=>!!(p&&p.petugas&&Date.now()-new Date(p.aktif_at)<48*36e5);
+// pesan belum dibaca: dicatat per HP petugas (kapan terakhir membuka chat tiap warga)
+const waBaru=(ps,pg,hp)=>{const baca=LS.get('wa_baca',{}),P=pg.find(x=>x.hp===hp);if(waAktifP(P)&&P.petugas!==ME.id)return 0;
+ return ps.filter(x=>x.hp===hp&&((x.arah==='masuk'&&+new Date(x.created_at)>(baca[hp]||0))||x.status==='menunggu')).length};
+async function waBadge(){if(!isTim())return;try{const [ps,pg]=await Promise.all([APIW.pesan(),APIW.pegang()]);const hps=[...new Set(ps.map(x=>x.hp))],n=hps.map(h=>waBaru(ps,pg,h)),tot=n.reduce((a,b)=>a+b,0),org=n.filter(Boolean).length;
+ const c=$('#wachip');if(c)c.innerHTML='📱 WA masuk'+(tot?` <b style="background:#dc2626;color:#fff;border-radius:10px;padding:1px 7px;font-size:12px">${tot}</b>`:'');
+ const bn=$('#wabanner');if(bn)bn.innerHTML=tot?`<div class="card li" style="border:2px solid #16a34a;background:#f0fdf4;margin-bottom:10px" onclick="push(vWaMasuk)"><div><h3 style="font-size:15px;color:#14532d;margin:0">📱 ${tot} pesan WA belum dibaca</h3><p style="color:#166534;margin:2px 0 0">dari ${org} warga di WA ASRI · ketuk untuk membuka</p></div><b style="font-size:20px;color:#14532d">›</b></div>`:''}catch(e){}}
 const waLokal=h=>'0'+String(h||'').replace(/^62/,'');
 const salinT=(t,ok)=>{try{navigator.clipboard.writeText(t);toast(ok||'Disalin')}catch(e){toast('Tekan lama untuk menyalin')}};
 
@@ -64,9 +70,9 @@ async function vWaMasuk(pre){if(!isTim())return pop();let ps=[],pg=[];try{[ps,pg
  const daftar=Object.entries(g).map(([hp,ls])=>({hp,ls,akhir:ls[0],nama:(ls.find(x=>x.arah==='masuk'&&x.nama)||{}).nama,tunggu:ls.filter(x=>x.status==='menunggu').length,butuh:ls[0].arah==='masuk'||ls.some(x=>x.arah==='keluar'&&['tim','duka','berkas'].includes(x.topik)&&+new Date(x.created_at)>Date.now()-864e5)})).sort(urut);
  render(bar('WA ASRI','0813-2600-811 · WhatsApp resmi RASA')+`<div class="w"><p class="muted" style="margin:0 0 10px;font-size:13px">Daftar warga yang mengirim pesan ke WA ASRI.</p>
  ${isMaster()?`<button class="btn o s" style="margin:0 0 10px" onclick="push(vWaSetel)">⚙️ Pengaturan WhatsApp otomatis</button>`:''}
- ${daftar.map(d=>`<div class="card li" onclick="push(()=>vWaChat('${d.hp}'))"><div><p class="k">${esc(waLokal(d.hp))}${d.tunggu?` · <b style="color:#b45309">✋ ${d.tunggu} menunggu persetujuan</b>`:d.butuh?' · <b style="color:var(--r)">perlu dibalas</b>':''}</p><h3 style="font-size:15px">${esc(d.nama||'Tanpa nama')}</h3>${PG[d.hp]?`<p style="color:#1d4ed8;font-size:12px">👤 Ditangani ${PG[d.hp].petugas===ME.id?'Anda':esc(PG[d.hp].petugas_nama||'tim')}</p>`:''}<p>${d.akhir.arah==='keluar'?'ASRI: ':''}${esc(String(d.akhir.teks||'').slice(0,70))}</p></div><span class="muted" style="font-size:12px;white-space:nowrap">${tglp(d.akhir.created_at)}</span></div>`).join('')||'<div class="card empty">Belum ada pesan WhatsApp masuk.</div>'}
+ ${daftar.map(d=>`<div class="card li" onclick="push(()=>vWaChat('${d.hp}'))"><div><p class="k">${waBaru(ps,pg,d.hp)?`<b style="background:#dc2626;color:#fff;border-radius:10px;padding:1px 7px;font-size:12px">${waBaru(ps,pg,d.hp)} baru</b> `:''}${esc(waLokal(d.hp))}${d.tunggu?` · <b style="color:#b45309">✋ ${d.tunggu} menunggu persetujuan</b>`:d.butuh?' · <b style="color:var(--r)">perlu dibalas</b>':''}</p><h3 style="font-size:15px">${esc(d.nama||'Tanpa nama')}</h3>${PG[d.hp]?`<p style="color:#1d4ed8;font-size:12px">👤 Ditangani ${PG[d.hp].petugas===ME.id?'Anda':esc(PG[d.hp].petugas_nama||'tim')}</p>`:''}<p>${d.akhir.arah==='keluar'?'ASRI: ':''}${esc(String(d.akhir.teks||'').slice(0,70))}</p></div><span class="muted" style="font-size:12px;white-space:nowrap">${tglp(d.akhir.created_at)}</span></div>`).join('')||'<div class="card empty">Belum ada pesan WhatsApp masuk.</div>'}
  <div class="info">${ic('info',18)}<span>Pesan yang perlu manusia (kabar duka, minta bicara dengan tim, kirim foto/berkas) juga dikirim sebagai notifikasi ke HP tim. Buka percakapannya untuk membalas langsung dari RASA (gratis, dalam 24 jam sejak pesan terakhir warga).</span></div><i id="wa_live" data-j="masuk" data-h="" data-s="${esc(SIG)}" hidden></i></div>`);waLive('masuk','')}
-async function vWaChat(hp,pre){const [semua,pgAll]=pre||await Promise.all([APIW.pesan().catch(()=>[]),APIW.pegang().catch(()=>[])]),SIG=waSig(semua,pgAll,hp);
+async function vWaChat(hp,pre){const [semua,pgAll]=pre||await Promise.all([APIW.pesan().catch(()=>[]),APIW.pegang().catch(()=>[])]),SIG=waSig(semua,pgAll,hp);LS.set('wa_baca',{...LS.get('wa_baca',{}),[hp]:Date.now()});
  const ps=semua.filter(p=>p.hp===hp).reverse(),nama=(ps.find(x=>x.arah==='masuk'&&x.nama)||{}).nama;
  const pgx=pgAll.find(x=>x.hp===hp),pg=waAktifP(pgx)?pgx:null,milik=pg&&pg.petugas===ME.id,orang=pg&&!milik;
  render(bar('WA ASRI · 0813-2600-811','Chat dengan warga')+`<div class="w"><div class="card" style="margin-bottom:10px;background:#f0fdf4"><p style="margin:0;font-size:14px">📱 Nomor ASRI: <b>0813-2600-811</b><br>👤 Warga: <b>${esc(nama||'Tanpa nama')}</b> (${esc(waLokal(hp))})</p></div>
@@ -87,3 +93,4 @@ async function waBalas(hp){const t=$('#wa_bls').value.trim();if(!t)return toast(
  try{if(DEMO){const ls=LS.get('wa_pesan',[]);ls.unshift({arah:'keluar',hp,teks:t,topik:'manual',created_at:new Date().toISOString()});LS.set('wa_pesan',ls)}
   else await APIW.aksi({hp,teks:t})
   toast('Balasan terkirim');STACK.pop();push(()=>vWaChat(hp))}catch(e){toast(e.message);b.disabled=false;b.textContent='Kirim balasan'}}
+setInterval(()=>{if(typeof ME!=='undefined'&&ME&&$('#wachip')&&!document.hidden)waBadge()},20000);
