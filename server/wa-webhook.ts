@@ -98,6 +98,13 @@ Deno.serve(async (req) => {
   let body: any = {};
   try { body = JSON.parse(raw); } catch { return new Response("ok"); }
   const val = body?.entry?.[0]?.changes?.[0]?.value;
+  // status pengiriman dari Meta: catat bila gagal, supaya terlihat di pengaturan WhatsApp otomatis
+  for (const st of val?.statuses || []) {
+    if (st.status === "failed") {
+      const e = st.errors?.[0] || {};
+      await db.from("wa_konfig").update({ terakhir_galat: `${new Date().toISOString()} GAGAL TERKIRIM ke ${st.recipient_id}: ${e.code || ""} ${e.title || ""} ${e.error_data?.details || e.message || ""}`.trim() }).eq("id", 1);
+    }
+  }
   const msgs = val?.messages || [];
   for (const m of msgs) {
     const wa = String(m.from || ""), nama = val?.contacts?.[0]?.profile?.name || null;
