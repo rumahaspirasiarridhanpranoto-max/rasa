@@ -139,6 +139,12 @@ Deno.serve(async (req) => {
     const { error: dup } = await db.from("wa_pesan").insert({ arah: "masuk", hp: wa, nama, teks, wamid: m.id });
     if (dup) continue; // pesan sama dikirim ulang oleh Meta
     await db.from("wa_konfig").update({ terakhir_masuk: new Date().toISOString() }).eq("id", 1);
+    // sedang ditangani petugas tim: ASRI diam, notifikasi hanya ke petugas itu
+    const { data: pg } = await db.from("wa_percakapan").select("petugas,aktif_at").eq("hp", wa).maybeSingle();
+    if (pg?.petugas && Date.now() - new Date(pg.aktif_at).getTime() < 48 * 36e5) {
+      try { await db.rpc("push_kirim", { p_judul: `💬 ${nama || lokal(wa)}`, p_isi: teks.slice(0, 140), p_url: "./#wa", p_peran: ["admin", "master"], p_kecuali: null, p_hanya: pg.petugas }); } catch (_) {}
+      continue;
+    }
     if (!k?.aktif || !k?.token || !k?.phone_id) continue;
 
     const ft = await fiturUntuk(wa), mn = menuDari(ft), MENU = mn.teks;
