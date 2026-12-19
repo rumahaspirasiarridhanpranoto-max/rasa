@@ -178,9 +178,10 @@ Deno.serve(async (req) => {
     // pesan dari WA pribadi master: kirim kabar duka yang tertunda; kata "aktif" hanya membuka jalur penerusan
     if ((await nomorMaster()).includes(wa)) {
       const n = await kirimAntri(k, wa);
+      if (m.interactive?.button_reply?.id === "master_aktif") continue; // tombol "Tetap sambungkan": cukup memperpanjang 24 jam, tidak dibalas
       if (norm(teks).trim() === "aktif") {
         const sampai = new Date(Date.now() + 24 * 36e5).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", hour: "2-digit", minute: "2-digit" });
-        if (!n) { try { const id = await balas(k, wa, `✅ Siap, Pak. Kabar duka dari warga akan langsung saya teruskan ke WA ini sampai ${sampai} WIB.\nKirim *aktif* lagi besok agar tetap tersambung.`); await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks: "✅ penerusan kabar duka aktif", wamid: id || null, topik: "teruskan_duka" }); } catch (_) {} }
+        if (!n) { try { const id = await balas(k, wa, `✅ Siap, Pak. Kabar duka dari warga akan langsung saya teruskan ke WA ini sampai ${sampai} WIB.\nSebelum putus, saya kirim tombol pengingat. Bapak cukup ketuk tombolnya.`); await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks: "✅ penerusan kabar duka aktif", wamid: id || null, topik: "teruskan_duka" }); } catch (_) {} }
         continue;
       }
     }
@@ -243,6 +244,10 @@ Deno.serve(async (req) => {
       try {
         await db.rpc("push_kirim", { p_judul: topik === "duka" ? "🕊️ Kabar duka lewat WA" : "📱 WA RASA perlu dibalas", p_isi: `${nama || lokal(wa)}: ${teks.slice(0, 120)}`, p_url: "./#wa", p_peran: ["admin", "master"], p_kecuali: null, p_hanya: null });
       } catch (_) { /* notifikasi gagal tidak menghentikan balasan */ }
+      // warga menunggu manusia: dering ulang di aplikasi tim sampai ada yang mengambil alih / membalas
+      if (topik === "tim" || topik === "duka") {
+        try { await db.rpc("panggilan_buka", { p_jenis: "wa", p_ref: wa, p_judul: topik === "duka" ? "🕊️ Kabar duka belum ditanggapi" : "💬 Warga ingin bicara dengan tim", p_isi: `${nama || lokal(wa)}: ${teks.slice(0, 100)}`, p_url: `./#wap-${wa}` }); } catch (_) {}
+      }
     }
     if (!jawab) continue;
     // perlu persetujuan: mode "setuju", atau jatah bulan ini hampir habis
