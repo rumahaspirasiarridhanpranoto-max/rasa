@@ -11,18 +11,37 @@ const norm = (t: string) => " " + t.toLowerCase().replace(/[^a-z0-9 ]/g, " ").re
 const ada = (t: string, ks: string[]) => ks.some((k) => t.includes(k));
 const lokal = (wa: string) => "0" + wa.replace(/^62/, "");
 
-const MENU = `Halo, saya *ASRI* (Asisten Rumah Aspirasi) dari WhatsApp resmi RASA 🙏
-Balas dengan angka atau ketik pertanyaan:
-1. Urus dokumen Dukcapil (KTP, KK, akta)
-2. Lapor lampu jalan mati
-3. Jalan rusak, banjir, sampah
-4. Bansos & BPJS
-5. Ambulans gratis
-6. Janji temu dengan Bapak
-7. Cek status tiket (ketik kodenya, mis. DK-0012)
-8. Bicara dengan Tim Rumah Aspirasi
-
-Semua layanan *GRATIS*. Aplikasi RASA: ${APP}`;
+// menu mengikuti pengaturan fitur RASA (aktif / segera hadir / mati) dan akses per kecamatan
+const FMENU: [string, string][] = [["dukcapil", "Urus dokumen Dukcapil (KTP, KK, akta)"], ["lampu", "Lapor lampu jalan mati"], ["lingkungan", "Jalan rusak, banjir, sampah"], ["bansos", "Bansos & BPJS"], ["pelayanan", "Lapor masalah pelayanan publik"], ["ambulans", "Ambulans gratis"], ["janji", "Janji temu dengan Bapak"]];
+const FNAMA: Record<string, string> = Object.fromEntries(FMENU);
+const KEL = ["dukcapil", "lampu", "lingkungan", "bansos", "pelayanan", "ambulans", "usulan", "reses", "janji"];
+const DEF_PENDATANG = ["lampu", "pelayanan", "dukcapil", "janji"];
+type Fitur = Record<string, "aktif" | "segera" | "mati" | "tutup">;
+async function fiturUntuk(wa: string): Promise<Fitur> {
+  const { data: ps } = await db.from("pengaturan").select("kunci,nilai").in("kunci", ["fitur", "akses_kelompok"]);
+  const f = (ps?.find((x: any) => x.kunci === "fitur")?.nilai || {}) as Record<string, string>;
+  const ak = (ps?.find((x: any) => x.kunci === "akses_kelompok")?.nilai || {}) as Record<string, Record<string, boolean>>;
+  const { data: u } = await db.from("profiles").select("role,kecamatan,jenis_warga").eq("hp", lokal(wa)).maybeSingle();
+  const g = u ? (u.jenis_warga === "pendatang" ? "pendatang" : (String(u.kecamatan || "").toLowerCase().replace(/\s+/g, "_") || "binjai_lain")) : "";
+  const tim = u && ["admin", "master"].includes(u.role);
+  const boleh = (k: string) => {
+    if (!g || tim || !KEL.includes(k)) return true;
+    if (ak[g] && k in ak[g]) return !!ak[g][k];
+    if (g !== "pendatang" && g !== "binjai_kota" && ak.binjai_lain && k in ak.binjai_lain) return !!ak.binjai_lain[k];
+    return g === "pendatang" ? DEF_PENDATANG.includes(k) : true;
+  };
+  const out: Fitur = {};
+  for (const [k] of FMENU) { const st = (f[k] || "aktif") as any; out[k] = st !== "aktif" ? st : boleh(k) ? "aktif" : "tutup"; }
+  return out;
+}
+function menuDari(ft: Fitur) {
+  const aktif = FMENU.filter(([k]) => ft[k] === "aktif");
+  const nomor = [...aktif.map(([k]) => k), "status", "tim"];
+  const baris = [...aktif.map(([, n]) => n), "Cek status tiket (ketik kodenya, mis. DK-0012)", "Bicara dengan Tim Rumah Aspirasi"].map((n, i) => `${i + 1}. ${n}`);
+  const segera = FMENU.filter(([k]) => ft[k] === "segera").map(([, n]) => n);
+  const teks = `Halo, saya *ASRI* (Asisten Rumah Aspirasi) dari WhatsApp resmi RASA 🙏\nBalas dengan angka atau ketik pertanyaan:\n${baris.join("\n")}${segera.length ? `\n\n_Segera hadir: ${segera.join(", ")}_` : ""}\n\nSemua layanan *GRATIS*. Aplikasi RASA: ${APP}`;
+  return { teks, nomor };
+}
 
 const ST: Record<string, string> = { diterima: "Laporan diterima", diverifikasi: "Diperiksa tim", kurang: "Berkas perlu dilengkapi", diteruskan: "Diteruskan ke dinas", diproses: "Diproses dinas", selesai: "Selesai", ditolak: "Tidak dapat ditindaklanjuti",
   menunggu: "Menunggu", ditinjau: "Ditinjau tim", disetujui: "Disetujui", dijemput: "Sopir menuju lokasi", diantar: "Sedang diantar", batal: "Dibatalkan" };
@@ -33,27 +52,29 @@ const SALAM = ["halo", "hallo", "hai", "hi", "hy", "assalamualaikum", "assalamu"
 
 type Topik = { k: string; w: string[]; n?: string; r: string; tim?: boolean };
 const TOPIK: Topik[] = [
-  { k: "ktp_hilang", w: [], r: `Bisa, Bapak/Ibu. Untuk *KTP-el hilang*, siapkan:\n1. Foto *Kartu Keluarga*\n2. *Surat kehilangan dari kepolisian* (bisa diurus di Polsek terdekat)\n\nLalu ajukan lewat aplikasi RASA: menu *Dukcapil* → *KTP-el* → *Hilang*: ${APP}\nTim Rumah Aspirasi akan memeriksa berkas dan meneruskannya ke Disdukcapil. Belum punya akun atau kesulitan? Balas *8* untuk dibantu tim.` },
+  { k: "ktp_hilang", w: [], r: `Bisa, Bapak/Ibu. Untuk *KTP-el hilang*, siapkan:\n1. Foto *Kartu Keluarga*\n2. *Surat kehilangan dari kepolisian* (bisa diurus di Polsek terdekat)\n\nLalu ajukan lewat aplikasi RASA: menu *Dukcapil* → *KTP-el* → *Hilang*: ${APP}\nTim Rumah Aspirasi akan memeriksa berkas dan meneruskannya ke Disdukcapil. Belum punya akun atau kesulitan? Ketik *bicara dengan tim*.` },
   { k: "kk_hilang", w: [], r: `Bisa, Bapak/Ibu. Untuk *Kartu Keluarga hilang/rusak*, siapkan foto KK lama (bila ada) dan *surat kehilangan dari kepolisian* (bila hilang). Ajukan lewat aplikasi RASA menu *Dukcapil* → *Kartu Keluarga* → *Hilang/Rusak*: ${APP}` },
   { k: "duka", w: [" meninggal", " wafat", " berpulang", " innalillahi", " inna lillahi", " kabar duka", " almarhum", " almarhumah", " melayat"],
     r: `Innalillahi wa inna ilaihi raji'un. Turut berduka cita yang sedalam-dalamnya 🤲\nKabar ini sudah kami teruskan ke Tim Rumah Aspirasi. Mohon kirim *nama almarhum/ah* dan *alamat rumah duka*, tim akan segera menghubungi.\nBila keluarga perlu mengurus akta kematian, kami bisa bantu lewat aplikasi RASA menu Dukcapil.`, tim: true },
-  { k: "dukcapil", n: "1", w: [" ktp", " kk ", " kartu keluarga", " akta", " akte", " dukcapil", " domisili", " pindah", " kelahiran", " kematian"],
+  { k: "dukcapil", w: [" ktp", " kk ", " kartu keluarga", " akta", " akte", " dukcapil", " domisili", " pindah", " kelahiran", " kematian"],
     r: `Bantuan urus dokumen Dukcapil (KTP-el, KK, akta kelahiran, akta kematian, pindah, domisili) diajukan lewat aplikasi RASA menu *Dukcapil*: ${APP}\nDi sana tertulis syarat lengkapnya dan Bapak/Ibu cukup unggah foto berkas.\nCatatan: untuk *ubah data* (nama, tanggal lahir, dll.) wajib datang langsung ke Disdukcapil.` },
-  { k: "lampu", n: "2", w: [" lampu", " pju", " penerangan", " gelap"],
+  { k: "lampu", w: [" lampu", " pju", " penerangan", " gelap"],
     r: `Lapor lampu jalan mati lewat aplikasi RASA menu *Lampu jalan*: ${APP}\nSiapkan 1 foto lampu beserta tiangnya (ambil agak jauh agar posisinya terlihat), alamat lengkap, dan titik lokasi. Laporan diteruskan ke Dinas Perkim.` },
-  { k: "lingkungan", n: "3", w: [" jalan rusak", " berlubang", " banjir", " drainase", " parit", " selokan", " sampah", " gang "],
+  { k: "lingkungan", w: [" jalan rusak", " berlubang", " banjir", " drainase", " parit", " selokan", " sampah", " gang "],
     r: `Lapor jalan rusak, banjir/drainase, atau sampah lewat aplikasi RASA menu *Jalan & lingkungan*: ${APP}\nLampirkan foto dan titik lokasi. Laporan diteruskan ke dinas yang berwenang (Perkim, PU, atau DLH).` },
-  { k: "bansos", n: "4", w: [" bansos", " bpjs", " pkh", " bantuan sosial", " kis ", " blt"],
+  { k: "bansos", w: [" bansos", " bpjs", " pkh", " bantuan sosial", " kis ", " blt"],
     r: `Masalah bansos atau BPJS (bantuan berhenti, BPJS nonaktif) bisa dilaporkan lewat aplikasi RASA menu *Bansos & BPJS*: ${APP}\nLaporan diteruskan ke Dinas Sosial.` },
-  { k: "ambulans", n: "5", w: [" ambulans", " ambulan", " rumah sakit", " rujukan", " pasien"],
+  { k: "pelayanan", w: [" pungli", " dipungut", " diminta biaya", " minta uang", " dipersulit", " tidak dilayani", " gak dilayani", " ga dilayani", " pelayanan", " kelurahan", " kantor camat"],
+    r: `Masalah pelayanan publik (tidak dilayani, dipersulit, atau diminta biaya di kantor pelayanan di Binjai) bisa dilaporkan lewat aplikasi RASA menu *Pelayanan publik*: ${APP}\nCeritakan kejadiannya, kapan, dan di kantor mana. Identitas pelapor dijaga.` },
+  { k: "ambulans", w: [" ambulans", " ambulan", " rumah sakit", " rujukan", " pasien"],
     r: `🚑 Ambulans gratis untuk warga Kota Binjai dipesan lewat aplikasi RASA menu *Ambulans*: ${APP}\nJangkauan terjauh sampai RSUP Adam Malik Medan. Ambulans ini *tidak untuk membawa jenazah*.\nBila belum punya akun, minta relawan atau Tim Rumah Aspirasi memesankan.` },
-  { k: "janji", n: "6", w: [" janji", " ketemu", " bertemu", " jumpa", " jadwal bapak", " audiensi"],
+  { k: "janji", w: [" janji", " ketemu", " bertemu", " jumpa", " jadwal bapak", " audiensi"],
     r: `📅 Janji temu dengan Bapak Arridhan Pranoto diatur lewat aplikasi RASA menu *Janji temu*: ${APP}\nPilih jam kosong (Senin–Jumat), lalu tunggu persetujuan tim. Tempat: Rumah Aspirasi, ${ALAMAT}.` },
   { k: "proposal", w: [" proposal", " sponsor", " undangan", " papan bunga", " sumbangan", " donasi", " pembangunan masjid"],
     r: `Proposal, undangan, dan permintaan papan bunga diterima dalam bentuk berkas yang diserahkan langsung ke Rumah Aspirasi, ${ALAMAT}.\nTim akan mencatat dan meneruskannya. Tidak semua pengajuan dapat dibantu.` },
   { k: "daftar", w: [" daftar", " akun", " login", " pin ", " lupa pin", " aplikasi", " download", " unduh"],
     r: `Aplikasi RASA bisa dibuka langsung di: ${APP}\nDaftar cukup dengan nomor HP dan foto KTP Kota Binjai. Lupa PIN? Pilih "Lupa PIN" di halaman masuk.` },
-  { k: "tim", n: "8", w: [" admin", " tim ", " petugas", " bicara", " telepon", " hubungi", " manusia", " cs "],
+  { k: "tim", w: [" admin", " tim ", " petugas", " bicara", " telepon", " hubungi", " manusia", " cs "],
     r: `Baik, pesan Bapak/Ibu sudah kami teruskan ke Tim Rumah Aspirasi. Mohon tulis keperluannya dengan singkat, tim akan membalas di nomor ini pada jam kerja 🙏`, tim: true },
 ];
 
@@ -120,7 +141,8 @@ Deno.serve(async (req) => {
     await db.from("wa_konfig").update({ terakhir_masuk: new Date().toISOString() }).eq("id", 1);
     if (!k?.aktif || !k?.token || !k?.phone_id) continue;
 
-    const t = norm(teks), angka = teks.trim().match(/^([1-8])\b/)?.[1];
+    const ft = await fiturUntuk(wa), mn = menuDari(ft), MENU = mn.teks;
+    const t = norm(teks), angkaN = teks.trim().match(/^(\d{1,2})\b/)?.[1], pilihan = angkaN ? mn.nomor[Number(angkaN) - 1] : undefined, angka = pilihan ? angkaN : undefined;
     const kode = teks.toUpperCase().match(/\b([A-Z]{2,3})\s?-\s?(\d{3,6})\b/);
     const mode = k.mode || "hemat", hemat = mode !== "otomatis";
     const sejak = (jam: number) => new Date(Date.now() - jam * 36e5).toISOString();
@@ -137,13 +159,21 @@ Deno.serve(async (req) => {
     let jawab = "", topik = "menu", keTim = false;
     if (hemat && remeh) { jawab = ""; topik = "remeh"; }
     else if (kode) { jawab = await cekTiket(`${kode[1]}-${kode[2]}`, wa); topik = "status"; }
-    else if (angka === "7") { jawab = "Silakan ketik kode tiketnya, misalnya *DK-0012*. Kode ada di aplikasi RASA menu \"Laporan saya\"."; topik = "status"; }
+    else if (pilihan === "status") { jawab = "Silakan ketik kode tiketnya, misalnya *DK-0012*. Kode ada di aplikasi RASA menu \"Laporan saya\"."; topik = "status"; }
     else if (salamSaja) { topik = "menu"; jawab = hemat && (await pernah("menu", 24 * 7)) ? "" : MENU; }
     else {
       const hilang = ada(t, [" hilang", " kehilangan", " hilangnya"]);
       const khusus = !angka && hilang ? (ada(t, [" ktp", " e ktp", " kartu tanda"]) ? "ktp_hilang" : ada(t, [" kk ", " kartu keluarga"]) ? "kk_hilang" : "") : "";
-      const tp = khusus ? TOPIK.find((x) => x.k === khusus) : TOPIK.find((x) => (angka && x.n === angka) || (!angka && ada(t, x.w)));
-      if (tp) {
+      const tp = khusus ? TOPIK.find((x) => x.k === khusus) : TOPIK.find((x) => (pilihan && x.k === pilihan) || (!angka && ada(t, x.w)));
+      const fk = tp ? (tp.k.startsWith("ktp_") || tp.k.startsWith("kk_") ? "dukcapil" : tp.k) : "";
+      if (tp && FNAMA[fk] && ft[fk] !== "aktif") {
+        // fitur belum dibuka di RASA: jangan menawarkan layanan yang belum ada
+        topik = "fitur_" + fk;
+        const nTim = mn.nomor.indexOf("tim") + 1;
+        jawab = hemat && (await pernah(topik, 24)) ? "" : ft[fk] === "segera"
+          ? `Layanan *${FNAMA[fk]}* segera hadir di aplikasi RASA 🙏\nSementara ini, balas *${nTim}* bila ingin dibantu langsung oleh Tim Rumah Aspirasi.`
+          : `Mohon maaf, layanan *${FNAMA[fk]}* belum tersedia untuk Bapak/Ibu saat ini.\nBalas *${nTim}* bila ingin dibantu langsung oleh Tim Rumah Aspirasi.`;
+      } else if (tp) {
         topik = tp.k; keTim = !!tp.tim;
         // jawaban yang sama tidak diulang dalam 24 jam
         jawab = hemat && (await pernah(tp.k, 24)) ? "" : tp.r;
