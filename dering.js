@@ -20,7 +20,7 @@ function deringMulai(){const a=DERING.au;if(a){a.currentTime=0;a.muted=false;a.p
 function deringStop(){try{DERING.au&&DERING.au.pause()}catch(e){}clearInterval(DERING.vib);DERING.vib=null;try{navigator.vibrate&&navigator.vibrate(0)}catch(e){}}
 const deringMenit=t=>Math.max(1,Math.floor((Date.now()-new Date(t))/6e4));
 async function deringCek(){
- if(typeof ME==='undefined'||!ME||!isMaster()||LOCKED||document.hidden)return; // uji coba: hanya akun master yang berdering
+ if(typeof ME==='undefined'||!ME||!isTim()||LOCKED||document.hidden)return;
  let ls=[];try{ls=await APID.aktif()}catch(e){return}
  const tunda=LS.get('dering_tunda',{}),now=Date.now();ls=ls.filter(x=>!(tunda[x.id]>now));
  const el=$('#dering');
