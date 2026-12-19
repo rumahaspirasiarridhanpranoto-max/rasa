@@ -54,7 +54,7 @@ type Topik = { k: string; w: string[]; n?: string; r: string; tim?: boolean };
 const TOPIK: Topik[] = [
   { k: "ktp_hilang", w: [], r: `Bisa, Bapak/Ibu. Untuk *KTP-el hilang*, siapkan:\n1. Foto *Kartu Keluarga*\n2. *Surat kehilangan dari kepolisian* (bisa diurus di Polsek terdekat)\n\nLalu ajukan lewat aplikasi RASA: menu *Dukcapil* → *KTP-el* → *Hilang*: ${APP}\nTim Rumah Aspirasi akan memeriksa berkas dan meneruskannya ke Disdukcapil. Belum punya akun atau kesulitan? Ketik *bicara dengan tim*.` },
   { k: "kk_hilang", w: [], r: `Bisa, Bapak/Ibu. Untuk *Kartu Keluarga hilang/rusak*, siapkan foto KK lama (bila ada) dan *surat kehilangan dari kepolisian* (bila hilang). Ajukan lewat aplikasi RASA menu *Dukcapil* → *Kartu Keluarga* → *Hilang/Rusak*: ${APP}` },
-  { k: "duka", w: [" meninggal", " wafat", " berpulang", " innalillahi", " inna lillahi", " kabar duka", " almarhum", " almarhumah", " melayat"],
+  { k: "duka", w: [" meninggal", " wafat", " berpulang", " innalillahi", " inna lillahi", " inalillahi", " innalilahi", " inalilahi", " innalillah", " kabar duka", " berita duka", " berduka", " duka cita", " dukacita", " almarhum", " almarhumah", " alm ", " almh ", " melayat", " tutup usia", " rahmatullah", " pemakaman", " dikebumikan", " dimakamkan", " jenazah", " takziah", " takziyah", " telah pergi"],
     r: `Innalillahi wa inna ilaihi raji'un. Turut berduka cita yang sedalam-dalamnya 🤲\nKabar ini sudah kami teruskan ke Tim Rumah Aspirasi. Mohon kirim *nama almarhum/ah* dan *alamat rumah duka*, tim akan segera menghubungi.\nBila keluarga perlu mengurus akta kematian, kami bisa bantu lewat aplikasi RASA menu Dukcapil.`, tim: true },
   { k: "dukcapil", w: [" ktp", " kk ", " kartu keluarga", " akta", " akte", " dukcapil", " domisili", " pindah", " kelahiran", " kematian"],
     r: `Bantuan urus dokumen Dukcapil (KTP-el, KK, akta kelahiran, akta kematian, pindah, domisili) diajukan lewat aplikasi RASA menu *Dukcapil*: ${APP}\nDi sana tertulis syarat lengkapnya dan Bapak/Ibu cukup unggah foto berkas.\nCatatan: untuk *ubah data* (nama, tanggal lahir, dll.) wajib datang langsung ke Disdukcapil.` },
@@ -86,6 +86,34 @@ async function balas(k: any, ke: string, teks: string) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(JSON.stringify(j?.error || j).slice(0, 300));
   return j?.messages?.[0]?.id as string | undefined;
+}
+
+// ---- penerusan kabar duka ke WA pribadi master ----
+// Gratis hanya bila master chat ke WA ASRI dalam 24 jam terakhir (aturan Meta). Bila belum, kabar disimpan (antri)
+// dan dikirim begitu master mengirim pesan apa saja ke WA ASRI.
+const ke62 = (h: string) => String(h || "").replace(/\D/g, "").replace(/^0/, "62");
+async function nomorMaster(): Promise<string[]> {
+  const { data } = await db.from("profiles").select("hp").eq("role", "master");
+  return [...new Set((data || []).map((x: any) => ke62(x.hp)).filter(Boolean))];
+}
+async function jendelaBuka(hp: string) {
+  const { data } = await db.from("wa_pesan").select("created_at").eq("hp", hp).eq("arah", "masuk").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  return !!data && Date.now() - new Date(data.created_at).getTime() < 24 * 36e5 - 10 * 6e4;
+}
+async function teruskanKeMaster(k: any, teks: string) {
+  for (const hp of await nomorMaster()) {
+    if (await jendelaBuka(hp)) {
+      try { const id = await balas(k, hp, teks); await db.from("wa_pesan").insert({ arah: "keluar", hp, teks, wamid: id || null, topik: "teruskan_duka" }); continue; } catch (_) { /* gagal: simpan antri */ }
+    }
+    await db.from("wa_pesan").insert({ arah: "keluar", hp, teks, topik: "teruskan_duka", status: "antri" });
+  }
+}
+async function kirimAntri(k: any, hp: string) {
+  const { data } = await db.from("wa_pesan").select("id,teks").eq("hp", hp).eq("status", "antri").order("created_at");
+  for (const r of data || []) {
+    try { const id = await balas(k, hp, r.teks); await db.from("wa_pesan").update({ status: "terkirim", wamid: id || null }).eq("id", r.id); } catch (_) { break; }
+  }
+  return (data || []).length;
 }
 
 async function cekTiket(kode: string, wa: string) {
@@ -146,6 +174,30 @@ Deno.serve(async (req) => {
       continue;
     }
     if (!k?.aktif || !k?.token || !k?.phone_id) continue;
+
+    // pesan dari WA pribadi master: kirim kabar duka yang tertunda; kata "aktif" hanya membuka jalur penerusan
+    if ((await nomorMaster()).includes(wa)) {
+      const n = await kirimAntri(k, wa);
+      if (norm(teks).trim() === "aktif") {
+        const sampai = new Date(Date.now() + 24 * 36e5).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", hour: "2-digit", minute: "2-digit" });
+        if (!n) { try { const id = await balas(k, wa, `✅ Siap, Pak. Kabar duka dari warga akan langsung saya teruskan ke WA ini sampai ${sampai} WIB.\nKirim *aktif* lagi besok agar tetap tersambung.`); await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks: "✅ penerusan kabar duka aktif", wamid: id || null, topik: "teruskan_duka" }); } catch (_) {} }
+        continue;
+      }
+    }
+
+    // kabar duka: teruskan ke WA pribadi master (juga pesan lanjutan warga yang sama dalam 6 jam)
+    if (k.teruskan_duka !== false) {
+      const tn = norm(teks), dk = TOPIK.find((x) => x.k === "duka")!;
+      const kenaDuka = ada(tn, dk.w);
+      let lanjutan = false;
+      if (!kenaDuka) {
+        const { count } = await db.from("wa_pesan").select("id", { count: "exact", head: true }).eq("hp", wa).eq("arah", "keluar").eq("topik", "duka").gte("created_at", new Date(Date.now() - 6 * 36e5).toISOString());
+        lanjutan = !!count && tn.trim().length >= 8; // "ok", "makasih" tidak diteruskan
+      }
+      if (kenaDuka || lanjutan) {
+        await teruskanKeMaster(k, `🕊️ *${lanjutan ? "Lanjutan kabar duka" : "KABAR DUKA"}* masuk ke WA ASRI\nDari: ${nama || "-"} (${lokal(wa)})\n\n"${teks.slice(0, 700)}"\n\nBuka RASA untuk menindaklanjuti: ${APP}#wa`);
+      }
+    }
 
     const ft = await fiturUntuk(wa), mn = menuDari(ft), MENU = mn.teks;
     const t = norm(teks), angkaN = teks.trim().match(/^(\d{1,2})\b/)?.[1], pilihan = angkaN ? mn.nomor[Number(angkaN) - 1] : undefined, angka = pilihan ? angkaN : undefined;
