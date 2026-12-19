@@ -27,6 +27,10 @@ Semua layanan *GRATIS*. Aplikasi RASA: ${APP}`;
 const ST: Record<string, string> = { diterima: "Laporan diterima", diverifikasi: "Diperiksa tim", kurang: "Berkas perlu dilengkapi", diteruskan: "Diteruskan ke dinas", diproses: "Diproses dinas", selesai: "Selesai", ditolak: "Tidak dapat ditindaklanjuti",
   menunggu: "Menunggu", ditinjau: "Ditinjau tim", disetujui: "Disetujui", dijemput: "Sopir menuju lokasi", diantar: "Sedang diantar", batal: "Dibatalkan" };
 
+// kata-kata yang tidak perlu dibalas (hemat jatah gratis)
+const REMEH = ["ok", "oke", "okey", "okay", "okeh", "sip", "siap", "mantap", "mantab", "makasih", "makasi", "mksh", "trims", "terimakasih", "terima", "kasih", "thanks", "thank", "you", "tq", "ty", "thx", "baik", "iya", "ya", "y", "yaa", "p", "tes", "test", "hmm", "wkwk", "wkwkwk", "hehe", "haha", "noted", "pak", "bu", "bang", "kak", "bg"];
+const SALAM = ["halo", "hallo", "hai", "hi", "hy", "assalamualaikum", "assalamu", "alaikum", "assalamualaikum", "asalamualaikum", "salam", "selamat", "pagi", "siang", "sore", "malam", "permisi", "pak", "bu", "bang", "kak", "min", "admin", "rasa", "asri", "wr", "wb"];
+
 type Topik = { k: string; w: string[]; n?: string; r: string; tim?: boolean };
 const TOPIK: Topik[] = [
   { k: "ktp_hilang", w: [], r: `Bisa, Bapak/Ibu. Untuk *KTP-el hilang*, siapkan:\n1. Foto *Kartu Keluarga*\n2. *Surat kehilangan dari kepolisian* (bisa diurus di Polsek terdekat)\n\nLalu ajukan lewat aplikasi RASA: menu *Dukcapil* → *KTP-el* → *Hilang*: ${APP}\nTim Rumah Aspirasi akan memeriksa berkas dan meneruskannya ke Disdukcapil. Belum punya akun atau kesulitan? Balas *8* untuk dibantu tim.` },
@@ -118,20 +122,34 @@ Deno.serve(async (req) => {
 
     const t = norm(teks), angka = teks.trim().match(/^([1-8])\b/)?.[1];
     const kode = teks.toUpperCase().match(/\b([A-Z]{2,3})\s?-\s?(\d{3,6})\b/);
+    const mode = k.mode || "hemat", hemat = mode !== "otomatis";
+    const sejak = (jam: number) => new Date(Date.now() - jam * 36e5).toISOString();
+    const pernah = async (topik: string, jam: number) => {
+      const { count } = await db.from("wa_pesan").select("id", { count: "exact", head: true }).eq("hp", wa).eq("arah", "keluar").in("status", ["terkirim", "menunggu"]).eq("topik", topik).gte("created_at", sejak(jam));
+      return !!count;
+    };
+    const kata = t.trim();
+    // pesan remeh: tidak dibalas sama sekali (hemat jatah)
+    const remeh = m.type === "sticker" || m.type === "reaction" || kata === "" ||
+      REMEH.includes(kata) || (kata.split(" ").length <= 3 && kata.split(" ").every((w) => REMEH.includes(w)));
+    const salamSaja = kata !== "" && kata.split(" ").length <= 4 && kata.split(" ").every((w) => SALAM.includes(w));
+
     let jawab = "", topik = "menu", keTim = false;
-    if (kode) { jawab = await cekTiket(`${kode[1]}-${kode[2]}`, wa); topik = "status"; }
+    if (hemat && remeh) { jawab = ""; topik = "remeh"; }
+    else if (kode) { jawab = await cekTiket(`${kode[1]}-${kode[2]}`, wa); topik = "status"; }
     else if (angka === "7") { jawab = "Silakan ketik kode tiketnya, misalnya *DK-0012*. Kode ada di aplikasi RASA menu \"Laporan saya\"."; topik = "status"; }
+    else if (salamSaja) { topik = "menu"; jawab = hemat && (await pernah("menu", 24 * 7)) ? "" : MENU; }
     else {
       const hilang = ada(t, [" hilang", " kehilangan", " hilangnya"]);
       const khusus = !angka && hilang ? (ada(t, [" ktp", " e ktp", " kartu tanda"]) ? "ktp_hilang" : ada(t, [" kk ", " kartu keluarga"]) ? "kk_hilang" : "") : "";
       const tp = khusus ? TOPIK.find((x) => x.k === khusus) : TOPIK.find((x) => (angka && x.n === angka) || (!angka && ada(t, x.w)));
-      if (tp) { jawab = tp.r; topik = tp.k; keTim = !!tp.tim; }
-      else if (m.type !== "text") { jawab = "Terima kasih, berkasnya sudah kami terima dan diteruskan ke Tim Rumah Aspirasi.\n\n" + MENU; keTim = true; topik = "berkas"; }
-      else {
-        // pertanyaan di luar topik: jangan membanjiri menu, kirim menu paling sering 1x per 6 jam
-        const { count } = await db.from("wa_pesan").select("id", { count: "exact", head: true }).eq("hp", wa).eq("arah", "keluar").eq("topik", "menu").gte("created_at", new Date(Date.now() - 6 * 36e5).toISOString());
-        if (count) { keTim = true; topik = "tim"; jawab = ""; } else jawab = MENU;
-      }
+      if (tp) {
+        topik = tp.k; keTim = !!tp.tim;
+        // jawaban yang sama tidak diulang dalam 24 jam
+        jawab = hemat && (await pernah(tp.k, 24)) ? "" : tp.r;
+      } else if (m.type !== "text") { keTim = true; topik = "berkas"; jawab = hemat && (await pernah("berkas", 24)) ? "" : "Terima kasih, berkasnya sudah kami terima dan diteruskan ke Tim Rumah Aspirasi 🙏"; }
+      else if (!(await pernah("menu", 24 * 7))) { jawab = MENU; topik = "menu"; keTim = true; }
+      else { keTim = true; topik = "tim"; jawab = ""; } // tidak dipahami ASRI: tim yang membalas dari Kotak masuk WA
     }
     if (keTim) {
       try {
@@ -139,6 +157,14 @@ Deno.serve(async (req) => {
       } catch (_) { /* notifikasi gagal tidak menghentikan balasan */ }
     }
     if (!jawab) continue;
+    // perlu persetujuan: mode "setuju", atau jatah bulan ini hampir habis
+    const { data: pakai } = await db.rpc("wa_jatah_bulan");
+    const batas = k.batas_bulan || 1000;
+    if (mode === "setuju" || (pakai ?? 0) >= batas - 50) {
+      await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks: jawab, topik, status: "menunggu" });
+      try { await db.rpc("push_kirim", { p_judul: "✋ Balasan ASRI menunggu persetujuan", p_isi: `${nama || lokal(wa)}: ${teks.slice(0, 100)}`, p_url: "./#wa", p_peran: ["admin", "master"], p_kecuali: null, p_hanya: null }); } catch (_) {}
+      continue;
+    }
     try {
       const id = await balas(k, wa, jawab);
       await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks: jawab, wamid: id || null, topik });

@@ -12,8 +12,16 @@ Deno.serve(async (req) => {
     const { data: tim } = await user.rpc("is_tim");
     if (!tim) return res({ error: "KHUSUS_TIM" }, 403);
     const { data: u } = await user.auth.getUser();
-    const { hp, teks } = await req.json();
-    const ke = String(hp || "").replace(/\D/g, ""), isi = String(teks || "").trim();
+    const body = await req.json();
+    // persetujuan draf balasan ASRI: {id, teks?} kirim · {id, abaikan:true} abaikan
+    let draf: any = null;
+    if (body.id) {
+      const { data } = await db.from("wa_pesan").select("*").eq("id", body.id).eq("status", "menunggu").maybeSingle();
+      if (!data) return res({ error: "DRAF_TIDAK_ADA" }, 404);
+      draf = data;
+      if (body.abaikan) { await db.from("wa_pesan").update({ status: "diabaikan", diputus_oleh: u?.user?.id }).eq("id", draf.id); return res({ ok: true }); }
+    }
+    const ke = String(draf ? draf.hp : body.hp || "").replace(/\D/g, ""), isi = String(body.teks ?? draf?.teks ?? "").trim();
     if (!ke || !isi) return res({ error: "KOSONG" }, 400);
     if (isi.length > 3000) return res({ error: "TERLALU_PANJANG" }, 400);
     const { data: akhir } = await db.from("wa_pesan").select("created_at").eq("hp", ke).eq("arah", "masuk").order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -27,7 +35,8 @@ Deno.serve(async (req) => {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return res({ error: j?.error?.message || "GAGAL" }, 400);
     const { data: p } = await db.from("profiles").select("nama").eq("id", u?.user?.id).maybeSingle();
-    await db.from("wa_pesan").insert({ arah: "keluar", hp: ke, teks: isi, wamid: j?.messages?.[0]?.id || null, topik: "manual", nama: p?.nama ? `Tim: ${p.nama}` : "Tim" });
+    if (draf) await db.from("wa_pesan").update({ status: "terkirim", teks: isi, wamid: j?.messages?.[0]?.id || null, diputus_oleh: u?.user?.id, nama: p?.nama ? `Disetujui: ${p.nama}` : "Disetujui tim", created_at: new Date().toISOString() }).eq("id", draf.id);
+    else await db.from("wa_pesan").insert({ arah: "keluar", hp: ke, teks: isi, wamid: j?.messages?.[0]?.id || null, topik: "manual", nama: p?.nama ? `Tim: ${p.nama}` : "Tim" });
     return res({ ok: true });
   } catch (e) { return res({ error: String((e as Error).message) }, 500); }
 });
