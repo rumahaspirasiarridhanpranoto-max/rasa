@@ -39,7 +39,7 @@ function menuDari(ft: Fitur) {
   const nomor = [...aktif.map(([k]) => k), "status", "tim"];
   const baris = [...aktif.map(([, n]) => n), "Cek status tiket (ketik kodenya, mis. DK-0012)", "Bicara dengan Tim Rumah Aspirasi"].map((n, i) => `${i + 1}. ${n}`);
   const segera = FMENU.filter(([k]) => ft[k] === "segera").map(([, n]) => n);
-  const teks = `Halo, saya *ASRI* (Asisten Rumah Aspirasi) dari WhatsApp resmi RASA 🙏\nBalas dengan angka atau ketik pertanyaan:\n${baris.join("\n")}${segera.length ? `\n\n_Segera hadir: ${segera.join(", ")}_` : ""}\n\n📸 Warga yang KTP-nya sudah terverifikasi di RASA bisa ketik *lapor* untuk melapor lampu/jalan/banjir/sampah langsung dari WA.\n\nSemua layanan *GRATIS*. Buka aplikasi RASA lewat tombol di bawah: ${APP}`;
+  const teks = `Halo, saya *ASRI* (Asisten Rumah Aspirasi) dari WhatsApp resmi RASA 🙏\nBalas dengan angka atau ketik pertanyaan:\n${baris.join("\n")}${segera.length ? `\n\n_Segera hadir: ${segera.join(", ")}_` : ""}\n\n📸 Warga yang KTP-nya sudah terverifikasi di RASA bisa ketik *lapor* untuk melapor lampu/jalan/banjir/sampah langsung dari WA. Belum punya akun? Ketik *daftar*.\n\nSemua layanan *GRATIS*. Buka aplikasi RASA lewat tombol di bawah: ${APP}`;
   return { teks, nomor };
 }
 
@@ -226,7 +226,7 @@ async function ambilMedia(k: any, id: string, uid: string, i: number) {
 async function mulaiLapor(k: any, wa: string, ft: Fitur) {
   const { data: pf } = await db.from("profiles").select("id,nama,role,status,ktp_path").eq("hp", lokal(wa)).maybeSingle();
   if (!pf || pf.role !== "warga" || pf.status !== "aktif" || !pf.ktp_path) {
-    await kirimTanya(k, wa, `Untuk melapor lewat WhatsApp, nomor ini harus sudah terdaftar di aplikasi RASA dan *KTP-nya sudah diverifikasi* oleh Tim Rumah Aspirasi. Ini agar setiap laporan jelas pelapor dan titik lokasinya.\n\nSilakan daftar lewat tombol di bawah: ${APP}`, "lapor_tolak");
+    await kirimTanya(k, wa, `Untuk melapor lewat WhatsApp, nomor ini harus sudah terdaftar di aplikasi RASA dan *KTP-nya sudah diverifikasi* oleh Tim Rumah Aspirasi. Ini agar setiap laporan jelas pelapor dan titik lokasinya.\n\nKetik *daftar* untuk mendapatkan tautan pendaftaran khusus nomor Anda, atau buka aplikasi lewat tombol di bawah: ${APP}`, "lapor_tolak");
     return;
   }
   const { count } = await db.from("laporan").select("id", { count: "exact", head: true }).eq("pelapor_id", pf.id).eq("via_wa", true).gte("created_at", new Date(Date.now() - 24 * 36e5).toISOString());
@@ -284,6 +284,22 @@ async function lanjutLapor(k: any, wa: string, teks: string, m: any): Promise<bo
     return true;
   }
   return false;
+}
+
+// ---- daftar lewat WA: tautan pendaftaran khusus nomor ini (sekali pakai, 24 jam); KTP diunggah di halaman RASA ----
+async function kirimLinkDaftar(k: any, wa: string) {
+  const hp = lokal(wa);
+  const { data: pf } = await db.from("profiles").select("id").eq("hp", hp).maybeSingle();
+  const { data: fs } = await db.from("pengaturan").select("nilai").eq("kunci", "fitur").maybeSingle();
+  if (!pf && ((fs?.nilai as any)?.daftar || "aktif") !== "aktif") { await kirimTanya(k, wa, "Mohon maaf, pendaftaran akun RASA sedang ditutup sementara 🙏", "daftar_tutup"); return; }
+  if (pf) { await kirimTanya(k, wa, `Nomor ini *sudah terdaftar* di RASA 🙏 Silakan masuk dengan nomor ini dan PIN Anda. Lupa PIN? Pilih "Lupa PIN" di halaman masuk.\n\n${APP}`, "daftar_sudah"); return; }
+  const { data: ada } = await db.from("wa_daftar").select("token").eq("hp", hp).is("dipakai_at", null).gt("kedaluwarsa", new Date(Date.now() + 2 * 36e5).toISOString()).order("dibuat", { ascending: false }).limit(1).maybeSingle();
+  let token = ada?.token;
+  if (!token) {
+    token = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    await db.from("wa_daftar").insert({ token, hp });
+  }
+  await kirimTanya(k, wa, `Silakan daftar di aplikasi RASA lewat tombol di bawah 🙏\n\n🔒 Tautan ini *khusus untuk nomor Anda*, berlaku 24 jam dan hanya sekali pakai. *Jangan diteruskan* ke orang lain.\n📷 Foto KTP cukup diunggah di halaman pendaftaran itu. *Jangan kirim foto KTP lewat chat WhatsApp.*\n\nSetelah KTP diverifikasi tim, Bapak/Ibu bisa melapor langsung dari WA dengan mengetik *lapor*.\n\n${APP}#daftar-${token}`, "daftar_link");
 }
 
 async function cekTiket(kode: string, wa: string) {
@@ -381,6 +397,7 @@ Deno.serve(async (req) => {
 
     const ft = await fiturUntuk(wa), mn = menuDari(ft), MENU = mn.teks;
     if (m.type === "text" && /^\s*((saya |aku )?(mau|ingin) )?lapor(an)?\s*$/i.test(teks)) { await mulaiLapor(k, wa, ft); continue; }
+    if (m.type === "text" && /(^|\s)daftar(\s|$|[.!?])/i.test(teks) && teks.trim().split(/\s+/).length <= 8) { await kirimLinkDaftar(k, wa); continue; }
     const t = norm(teks), angkaN = teks.trim().match(/^(\d{1,2})\b/)?.[1], pilihan = angkaN ? mn.nomor[Number(angkaN) - 1] : undefined, angka = pilihan ? angkaN : undefined;
     const kode = teks.toUpperCase().match(/\b([A-Z]{2,3})\s?-\s?(\d{3,6})\b/);
     const mode = k.mode || "hemat", hemat = mode !== "otomatis";

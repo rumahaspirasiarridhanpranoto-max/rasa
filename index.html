@@ -762,12 +762,21 @@ async function doDaftar(jenis){const pd=jenis==='pendatang';
  if(!$('#ok1').checked||!$('#ok2').checked)return toast('Centang kedua pernyataan');
  const b=event.target;b.disabled=true;b.textContent='Memeriksa…';
  try{const c=await API.cekIdentitas(p.nik,p.hp);if(c.nik||c.hp)return push(()=>vDipakai(c));
-  b.textContent='Mengirim…';ME=await API.daftar(p,pin,KTP,DOM);go('home')}
+  if(DAFTAR_WA&&p.hp!==DAFTAR_WA.hp)return toast('Nomor WhatsApp harus sama dengan nomor yang menerima tautan');
+  b.textContent='Mengirim…';ME=await API.daftar(p,pin,KTP,DOM);
+  if(DAFTAR_WA){if(!DEMO)try{await sb.rpc('wa_daftar_pakai',{p_token:DAFTAR_WA.token})}catch(e){}DAFTAR_WA=null;TUJUAN='';history.replaceState(null,'',location.pathname+location.search)}
+  go('home')}
  catch(e){if(e.message==='DIPAKAI')return push(()=>vDipakai({hp:true}));toast(/nik/i.test(e.message)&&!/DITUTUP/.test(e.message)?'NIK sudah terdaftar':errMsg(e));b.disabled=false;b.textContent='Daftar'}}
 
 /* ---------- Beranda ---------- */
+// daftar lewat tautan dari WA ASRI: nomor WhatsApp sudah terbukti milik pendaftar, KTP diunggah di sini (bukan lewat chat)
+let DAFTAR_WA=null;
+async function vDaftarWa(t){let hp=null;try{if(DEMO)hp='081234567890';else{const {data}=await sb.rpc('wa_daftar_cek',{p_token:t});hp=data}}catch(e){}
+ if(!hp)return render(`<div class="hdr">${brand()}<h1>Tautan pendaftaran</h1></div><div class="w"><div class="card" style="text-align:center;padding:24px 16px"><div style="font-size:40px">⏰</div><h3 style="margin:8px 0">Tautan sudah tidak berlaku</h3><p class="muted">Tautan pendaftaran hanya berlaku 24 jam dan sekali pakai, atau nomor ini sudah terdaftar. Ketik <b>daftar</b> lagi ke WA ASRI <b>0813-2600-811</b> untuk mendapatkan tautan baru.</p></div><button class="btn o" onclick="history.replaceState(null,'',location.pathname);vMasuk()">Ke halaman masuk</button></div>`);
+ if(F('daftar')!=='aktif')return render(`<div class="hdr">${brand()}<h1>Pendaftaran</h1></div><div class="w"><div class="card" style="text-align:center;padding:24px 16px"><h3>Pendaftaran sedang ditutup</h3><p class="muted">Silakan coba lagi nanti.</p></div><button class="btn o" onclick="history.replaceState(null,'',location.pathname);vMasuk()">Ke halaman masuk</button></div>`);
+ DAFTAR_WA={token:t,hp};vDaftar('warga');const i=$('#hp');if(i){i.value=hp;i.readOnly=true;i.style.opacity=.75;i.insertAdjacentHTML('afterend','<p class="muted" style="margin-top:6px">✅ Nomor WhatsApp ini sudah terverifikasi lewat WA ASRI.</p>')}}
 async function home(){
- if(!ME)return vMasuk();
+ if(!ME){const dw=(location.hash||'').match(/^#daftar-([a-f0-9]{32})$/);if(dw)return vDaftarWa(dw[1]);return vMasuk()}
  if(ME.wajib_ganti_pin)return vGantiPin(1);
  if(perawatanAktif()&&!isTim())return vPerawatan();
  if(['relawan','sopir','admin'].includes(ME.role)&&ME.status==='nonaktif')return vNonaktif();
