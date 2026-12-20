@@ -39,7 +39,7 @@ function menuDari(ft: Fitur) {
   const nomor = [...aktif.map(([k]) => k), "status", "tim"];
   const baris = [...aktif.map(([, n]) => n), "Cek status tiket (ketik kodenya, mis. DK-0012)", "Bicara dengan Tim Rumah Aspirasi"].map((n, i) => `${i + 1}. ${n}`);
   const segera = FMENU.filter(([k]) => ft[k] === "segera").map(([, n]) => n);
-  const teks = `Halo, saya *ASRI* (Asisten Rumah Aspirasi) dari WhatsApp resmi RASA 🙏\nBalas dengan angka atau ketik pertanyaan:\n${baris.join("\n")}${segera.length ? `\n\n_Segera hadir: ${segera.join(", ")}_` : ""}\n\nSemua layanan *GRATIS*. Buka aplikasi RASA lewat tombol di bawah: ${APP}`;
+  const teks = `Halo, saya *ASRI* (Asisten Rumah Aspirasi) dari WhatsApp resmi RASA 🙏\nBalas dengan angka atau ketik pertanyaan:\n${baris.join("\n")}${segera.length ? `\n\n_Segera hadir: ${segera.join(", ")}_` : ""}\n\n📸 Warga yang KTP-nya sudah terverifikasi di RASA bisa ketik *lapor* untuk melapor lampu/jalan/banjir/sampah langsung dari WA.\n\nSemua layanan *GRATIS*. Buka aplikasi RASA lewat tombol di bawah: ${APP}`;
   return { teks, nomor };
 }
 
@@ -199,6 +199,93 @@ async function lanjutDuka(k: any, wa: string, nama: string | null, teks: string,
   return true;
 }
 
+// ---- lapor lewat WA: hanya akun RASA yang KTP-nya sudah terverifikasi; wajib foto + bagikan lokasi ----
+const JLAPOR: { k: string; kat: string; jenis: string; n: string }[] = [
+  { k: "lampu", kat: "lampu", jenis: "Lampu mati", n: "Lampu jalan mati" },
+  { k: "jalan", kat: "lingkungan", jenis: "Jalan gang / lingkungan rusak", n: "Jalan rusak" },
+  { k: "banjir", kat: "lingkungan", jenis: "Drainase / parit lingkungan", n: "Banjir / parit tersumbat" },
+  { k: "sampah", kat: "lingkungan", jenis: "Sampah tidak diangkut", n: "Sampah tidak diangkut" },
+];
+const dinasUntuk = (kat: string, j: string) => kat === "lampu" ? "Dinas Perkim" : /besar|utama/i.test(j) ? "Dinas PUPR" : /sampah|tps|cemar/i.test(j) ? "Dinas Lingkungan Hidup" : "Dinas Perkim";
+async function tombol(k: any, wa: string, teks: string, btn: [string, string][], topik: string) {
+  const r = await fetch(`https://graph.facebook.com/v21.0/${k.phone_id}/messages`, { method: "POST", headers: { Authorization: `Bearer ${k.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", to: wa, type: "interactive", interactive: { type: "button", body: { text: teks.slice(0, 1024) },
+      action: { buttons: btn.map(([id, title]) => ({ type: "reply", reply: { id, title } })) } } }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { await kirimTanya(k, wa, teks + "\n\nBalas *kirim* atau *batal*.", topik); return; }
+  await db.from("wa_pesan").insert({ arah: "keluar", hp: wa, teks, wamid: j?.messages?.[0]?.id || null, topik });
+}
+async function ambilMedia(k: any, id: string, uid: string, i: number) {
+  const meta = await (await fetch(`https://graph.facebook.com/v21.0/${id}`, { headers: { Authorization: `Bearer ${k.token}` } })).json();
+  if (!meta?.url) return null;
+  const bin = new Uint8Array(await (await fetch(meta.url, { headers: { Authorization: `Bearer ${k.token}` } })).arrayBuffer());
+  const path = `${uid}/wa/${Date.now()}_${i}.jpg`;
+  const { error } = await db.storage.from("foto").upload(path, bin, { contentType: meta.mime_type || "image/jpeg" });
+  return error ? null : path;
+}
+async function mulaiLapor(k: any, wa: string, ft: Fitur) {
+  const { data: pf } = await db.from("profiles").select("id,nama,role,status,ktp_path").eq("hp", lokal(wa)).maybeSingle();
+  if (!pf || pf.role !== "warga" || pf.status !== "aktif" || !pf.ktp_path) {
+    await kirimTanya(k, wa, `Untuk melapor lewat WhatsApp, nomor ini harus sudah terdaftar di aplikasi RASA dan *KTP-nya sudah diverifikasi* oleh Tim Rumah Aspirasi. Ini agar setiap laporan jelas pelapor dan titik lokasinya.\n\nSilakan daftar lewat tombol di bawah: ${APP}`, "lapor_tolak");
+    return;
+  }
+  const { count } = await db.from("laporan").select("id", { count: "exact", head: true }).eq("pelapor_id", pf.id).eq("via_wa", true).gte("created_at", new Date(Date.now() - 24 * 36e5).toISOString());
+  if ((count || 0) >= 3) { await kirimTanya(k, wa, "Mohon maaf, batas laporan lewat WhatsApp adalah *3 laporan per hari*. Silakan lanjutkan besok, atau melapor lewat aplikasi RASA.", "lapor_batas"); return; }
+  const pil = JLAPOR.filter((x) => ft[x.kat] === "aktif");
+  if (!pil.length) { await kirimTanya(k, wa, "Mohon maaf, layanan laporan sedang belum dibuka.", "lapor_tutup"); return; }
+  await db.from("wa_lapor").upsert({ hp: wa, pelapor: pf.id, langkah: 1, data: { pil: pil.map((x) => x.k), foto: [] }, aktif_at: new Date().toISOString() });
+  await kirimTanya(k, wa, `Halo ${pf.nama?.split(" ")[0] || ""} 🙏 Laporan apa yang ingin disampaikan? Balas dengan angka:\n${pil.map((x, i) => `${i + 1}. ${x.n}`).join("\n")}\n\n_Ketik *batal* kapan saja untuk membatalkan._`, "lapor_tanya");
+}
+async function lanjutLapor(k: any, wa: string, teks: string, m: any): Promise<boolean> {
+  const { data: st } = await db.from("wa_lapor").select("*").eq("hp", wa).maybeSingle();
+  if (!st || st.langkah >= 9) return false;
+  if (Date.now() - new Date(st.aktif_at).getTime() > 30 * 6e4) { await db.from("wa_lapor").update({ langkah: 9 }).eq("hp", wa); return false; }
+  const d = st.data || {}, t = teks.trim(), bid = m.interactive?.button_reply?.id;
+  const simpan = async (langkah: number) => { await db.from("wa_lapor").update({ langkah, data: d, aktif_at: new Date().toISOString() }).eq("hp", wa); };
+  if (/^(batal|stop|tidak jadi)$/i.test(t) || bid === "lapor_batal") { await db.from("wa_lapor").update({ langkah: 9 }).eq("hp", wa); await kirimTanya(k, wa, "Baik, laporan dibatalkan 🙏", "lapor_batal"); return true; }
+  if (st.langkah === 1) {
+    const n = Number((t.match(/^\d/) || [])[0]), k2 = d.pil?.[n - 1];
+    if (!k2) { await kirimTanya(k, wa, "Mohon balas dengan *angka* sesuai pilihan di atas 🙏", "lapor_tanya"); return true; }
+    d.jenis = k2; await simpan(2);
+    await kirimTanya(k, wa, "📷 Kirim *foto* kondisinya (boleh sampai 3 foto).", "lapor_tanya"); return true;
+  }
+  if (st.langkah === 2 || st.langkah === 3) {
+    if (m.type === "image" && m.image?.id) {
+      if ((d.foto || []).length < 3) d.foto = [...(d.foto || []), m.image.id];
+      if (st.langkah === 2) { await simpan(3); await kirimTanya(k, wa, "Foto diterima ✅\n📍 Sekarang *bagikan lokasi*-nya: ketuk 📎 (lampiran) → *Lokasi* → *Kirim lokasi Anda saat ini*.\n_Lokasi harus dikirim dari WA, tidak bisa diketik, agar titiknya tepat._", "lapor_tanya"); }
+      else await simpan(3);
+      return true;
+    }
+    if (st.langkah === 3 && m.type === "location" && m.location) {
+      d.lat = m.location.latitude; d.lng = m.location.longitude; d.alamat = [m.location.name, m.location.address].filter(Boolean).join(", ");
+      await simpan(4); await kirimTanya(k, wa, "Lokasi diterima ✅\n✍️ Terakhir, tulis *keterangan singkat* (contoh: 3 tiang mati di depan masjid, gang Melati).", "lapor_tanya"); return true;
+    }
+    await kirimTanya(k, wa, st.langkah === 2 ? "Mohon kirim *foto* kondisinya dulu 📷" : "Mohon *bagikan lokasi* lewat 📎 → *Lokasi* 📍 (tidak bisa diketik).", "lapor_tanya"); return true;
+  }
+  if (st.langkah === 4) {
+    if (m.type !== "text" || t.length < 5) { await kirimTanya(k, wa, "Mohon tulis keterangan singkat dengan kata-kata ✍️", "lapor_tanya"); return true; }
+    d.ket = t.slice(0, 1000); await simpan(5);
+    const j = JLAPOR.find((x) => x.k === d.jenis)!;
+    await tombol(k, wa, `📋 *Ringkasan laporan*\nJenis: ${j.n}\nFoto: ${(d.foto || []).length}\nLokasi: ${d.alamat || `titik ${(+d.lat).toFixed(5)}, ${(+d.lng).toFixed(5)}`}\nKeterangan: ${d.ket}\n\nKirim laporan ini?`, [["lapor_kirim", "✅ Kirim"], ["lapor_batal", "❌ Batal"]], "lapor_tanya");
+    return true;
+  }
+  if (st.langkah === 5) {
+    if (!(bid === "lapor_kirim" || /^(kirim|ya|iya|ok)$/i.test(t))) { await kirimTanya(k, wa, "Ketuk *✅ Kirim* untuk mengirim, atau *❌ Batal*.", "lapor_tanya"); return true; }
+    await db.from("wa_lapor").update({ langkah: 9 }).eq("hp", wa);
+    const j = JLAPOR.find((x) => x.k === d.jenis)!, foto: string[] = [];
+    for (const [i, id] of (d.foto || []).entries()) { try { const p = await ambilMedia(k, id, st.pelapor, i); if (p) foto.push(p); } catch (_) {} }
+    const { data: l, error } = await db.from("laporan").insert({ pelapor_id: st.pelapor, kategori: j.kat, jenis: j.jenis, judul: j.jenis, isi: d.ket,
+      alamat: d.alamat || `Titik lokasi dari WhatsApp (${(+d.lat).toFixed(5)}, ${(+d.lng).toFixed(5)})`, lat: d.lat, lng: d.lng, foto, dinas: dinasUntuk(j.kat, j.jenis), rahasia: false, via_wa: true }).select("id,kode").single();
+    if (error || !l) {
+      await db.from("wa_konfig").update({ terakhir_galat: `${new Date().toISOString()} laporan WA gagal dicatat: ${error?.message}` }).eq("id", 1);
+      await kirimTanya(k, wa, "Mohon maaf, laporan gagal tersimpan. Silakan coba lagi nanti atau lewat aplikasi RASA 🙏", "lapor_gagal"); return true;
+    }
+    await kirimTanya(k, wa, `✅ Laporan terkirim. Kode tiket Anda: *${l.kode}*\nTim Rumah Aspirasi akan memeriksa lalu meneruskannya ke ${dinasUntuk(j.kat, j.jenis)}. Untuk cek perkembangan, cukup ketik kodenya di sini kapan saja.`, "lapor_selesai");
+    return true;
+  }
+  return false;
+}
+
 async function cekTiket(kode: string, wa: string) {
   const hp = lokal(wa);
   const { data: l } = await db.from("laporan").select("kode,status,judul,dinas,pelapor:profiles!laporan_pelapor_id_fkey(hp)").eq("kode", kode).maybeSingle();
@@ -284,6 +371,7 @@ Deno.serve(async (req) => {
 
     // kabar duka: tanya-jawab sampai lengkap (tanpa perlu master menekan apa pun)
     if (await lanjutDuka(k, wa, nama, teks, m)) continue;
+    if (await lanjutLapor(k, wa, teks, m)) continue;
     if (k.teruskan_duka !== false && m.type === "text" && ada(norm(teks), TOPIK.find((x) => x.k === "duka")!.w)) {
       await db.from("wa_duka").upsert({ hp: wa, langkah: 1, data: { awal: teks.slice(0, 500) }, mulai: new Date().toISOString(), proposal_id: null });
       await kirimTanya(k, wa, "Innalillahi wa inna ilaihi raji'un. Turut berduka cita yang sedalam-dalamnya 🤲\n\n" + TANYA_DUKA[1], "duka");
@@ -292,6 +380,7 @@ Deno.serve(async (req) => {
     }
 
     const ft = await fiturUntuk(wa), mn = menuDari(ft), MENU = mn.teks;
+    if (m.type === "text" && /^\s*((saya |aku )?(mau|ingin) )?lapor(an)?\s*$/i.test(teks)) { await mulaiLapor(k, wa, ft); continue; }
     const t = norm(teks), angkaN = teks.trim().match(/^(\d{1,2})\b/)?.[1], pilihan = angkaN ? mn.nomor[Number(angkaN) - 1] : undefined, angka = pilihan ? angkaN : undefined;
     const kode = teks.toUpperCase().match(/\b([A-Z]{2,3})\s?-\s?(\d{3,6})\b/);
     const mode = k.mode || "hemat", hemat = mode !== "otomatis";

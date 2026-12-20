@@ -963,7 +963,7 @@ function aItem(l){const p=l.pelapor||{};const nm=l.rahasia?'Identitas dirahasiak
 async function vAdminDetail(l,log,cat){
  const pel=l.langsung?(l.pl?{...l.pl,terbuka:true}:{nama:'••••••',hp:'••••••••••',terbuka:false}):(l.pelapor||{}),tim=isTim(),buka=pel.terbuka!==false,rel=ME.role==='relawan'||ME.role==='sopir';
  const ak=tim&&!buka?await API.aksesSaya(l.id).catch(()=>null):null;
- render(bar(l.kode+' · '+esc(l.judul),`${esc(pel.kecamatan||'')} · masuk ${tgl(l.created_at)}`)+`<div class="w">
+ render(bar(l.kode+' · '+esc(l.judul),`${l.via_wa?'📱 via WA · ':''}${esc(pel.kecamatan||'')} · masuk ${tgl(l.created_at)}`)+`<div class="w">
  ${rel?`<div class="info">${ic('info',18)}<span>Laporan ini <b>ditugaskan kepada Anda</b>. Data pribadi pelapor disamarkan.</span></div>`:''}
  ${AKTIF.includes(l.status)&&l.status==='diterima'&&tim?`<div class="${lewat(l)?'warn':'note'}"><b>Batas respons 1×24 jam</b> · ${lewat(l)?'sudah lewat':'segera periksa'}.</div>`:''}
  <div class="card"><div class="li"><div><p class="k">${KAT[l.kategori].n} · ${esc(l.jenis||'')}${l.alasan?' · '+esc(l.alasan):''}</p><h3>${esc(l.judul)}</h3></div><span class="pill ${l.status}">${ST[l.status]}</span></div>
