@@ -78,7 +78,7 @@ async function vTugasBaru(pre){if(!isTim())return pop();if(!TDRAFT){TDRAFT={judu
  <label class="lbl">Rincian (opsional)</label><textarea id="ti" placeholder="Apa yang perlu dilakukan, siapa yang dihubungi…" oninput="TDRAFT.isi=this.value">${esc(d.isi)}</textarea>
  <label class="lbl">Kecamatan</label><select onchange="TDRAFT.kecamatan=this.value;TDRAFT.kelurahan='';TDRAFT.untuk=TDRAFT.untuk===ME.id||isMaster()?TDRAFT.untuk:'';STACK.pop();push(vTugasBaru)"><option value="">Pilih kecamatan</option>${Object.keys(KEC).map(k=>`<option ${d.kecamatan===k?'selected':''}>${k}</option>`).join('')}</select>
  ${d.kecamatan?`<label class="lbl">Kelurahan</label><select onchange="TDRAFT.kelurahan=this.value;TDRAFT.untuk=TDRAFT.untuk===ME.id||isMaster()?TDRAFT.untuk:'';STACK.pop();push(vTugasBaru)"><option value="">Pilih kelurahan</option>${(KEC[d.kecamatan]||[]).map(k=>`<option ${d.kelurahan===k?'selected':''}>${k}</option>`).join('')}</select>`:''}
- <label class="lbl">Batas waktu (opsional)</label><input type="datetime-local" value="${esc(d.batas)}" onchange="TDRAFT.batas=this.value">
+ <label class="lbl">Batas waktu (opsional)</label><input type="datetime-local" min="${new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,16)}" value="${esc(d.batas)}" onchange="TDRAFT.batas=this.value;if(this.value&&new Date(this.value)<new Date())toast('Batas waktu sudah lewat, pilih waktu yang akan datang')">
  <label class="lbl">Tingkat</label><div class="chips">${Object.entries(TPRI).map(([k,n])=>`<span class="chip ${d.prioritas===k?'on':''}" onclick="tSet('prioritas','${k}')">${n}</span>`).join('')}</div>
  <label class="lbl">Foto (opsional, maks 3)</label><div class="ph">${TFOTO.map((f,i)=>`<img src="${f}" onclick="TFOTO.splice(${i},1);STACK.pop();push(vTugasBaru)">`).join('')}</div>${TFOTO.length<3?`<button class="btn o s" onclick="tFoto()">📷 Tambah foto</button>`:''}
  </div>${pilih}
@@ -86,7 +86,7 @@ async function vTugasBaru(pre){if(!isTim())return pop();if(!TDRAFT){TDRAFT={judu
  <button class="btn g" onclick="tKirim()">${isMaster()?'Kirim perintah':'Simpan tugas'}</button></div>`)}
 function tSet(k,v){TDRAFT[k]=v;STACK.pop();push(vTugasBaru)}
 async function tFoto(){const f=await pilihFoto();if(f){TFOTO.push(f);STACK.pop();push(vTugasBaru)}}
-async function tKirim(){const d=TDRAFT;if(!d.judul.trim())return toast('Tulis perintahnya dulu');if(!d.kecamatan)return toast('Pilih kecamatan');if(!d.untuk)return toast(isMaster()?'Pilih admin yang menjalankan':'Pilih siapa yang mengerjakan');
+async function tKirim(){const d=TDRAFT;if(!d.judul.trim())return toast('Tulis perintahnya dulu');if(d.batas&&new Date(d.batas)<new Date())return toast('Batas waktu sudah lewat, pilih waktu yang akan datang');if(!d.kecamatan)return toast('Pilih kecamatan');if(!d.untuk)return toast(isMaster()?'Pilih admin yang menjalankan':'Pilih siapa yang mengerjakan');
  const b=event.target;b.disabled=true;b.textContent='Mengirim…';
  try{const foto=[];for(const f of TFOTO)foto.push(await APIT.unggah(f));const id=await APIT.buat({...d,batas:d.batas?new Date(d.batas).toISOString():'',foto});TDRAFT=null;TFOTO=[];toast(d.untuk===ME.id?'Tugas dicatat, selamat bekerja':'Terkirim, penerima mendapat notifikasi');STACK.pop();push(()=>vTugasDetail(id))}
  catch(e){toast(e.message);b.disabled=false;b.textContent='Kirim'}}
@@ -121,7 +121,7 @@ async function tAksi(id,aksi,tanya){let c=null;if(tanya){c=prompt(aksi==='batal'
  try{await APIT.aksi(id,aksi,c);toast('Tersimpan');STACK.pop();push(()=>vTugasDetail(id))}catch(e){toast(e.message)}}
 async function tPesan(id){const t=$('#tg_psn').value.trim();if(!t)return toast('Tulis pesan dulu');const b=event.target;b.disabled=true;try{await APIT.aksi(id,'pesan',t);STACK.pop();push(()=>vTugasDetail(id))}catch(e){toast(e.message);b.disabled=false}}
 async function tLapor(id){const fs=[];if(confirm('Lampirkan foto?')){const f=await pilihFoto();if(f)fs.push(f)}
- const c=prompt('Kabar perkembangan:');if(c===null)return;
+ const c=prompt('Kabar perkembangan:');if(c===null)return;if(!c.trim()&&!fs.length)return toast('Tulis kabar atau lampirkan foto dulu');
  try{const bukti=[];for(const f of fs)bukti.push(await APIT.unggah(f));await APIT.aksi(id,'lapor',c,null,bukti);toast('Kabar terkirim');STACK.pop();push(()=>vTugasDetail(id))}catch(e){toast(e.message)}}
 
 // ---------- penyelesaian: bukti wajib sebelum tugas ditutup ----------

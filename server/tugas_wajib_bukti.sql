@@ -2,3 +2,5 @@
 -- tugas_aksi(..., 'selesai', ...): ditolak bila p_bukti kosong atau bukan foto di folder <uid>/tugas/ milik pengirim.
 -- Pesan: 'Lampirkan minimal 1 foto bukti sebelum menyelesaikan tugas'
 -- Migrasi "tugas_bukti_susulan_master": aksi 'susulan' menambah foto bukti ke tugas berstatus selesai, khusus master; status tidak berubah.
+-- Migrasi "tugas_rapikan_alur": urutan status dijaga (baru > diterima > dikerjakan > selesai), kabar kosong ditolak,
+-- batas waktu lampau ditolak, akun tidak aktif tidak bisa memberi/menerima/mengerjakan tugas.
