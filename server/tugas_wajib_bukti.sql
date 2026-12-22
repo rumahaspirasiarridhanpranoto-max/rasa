@@ -4,3 +4,8 @@
 -- Migrasi "tugas_bukti_susulan_master": aksi 'susulan' menambah foto bukti ke tugas berstatus selesai, khusus master; status tidak berubah.
 -- Migrasi "tugas_rapikan_alur": urutan status dijaga (baru > diterima > dikerjakan > selesai), kabar kosong ditolak,
 -- batas waktu lampau ditolak, akun tidak aktif tidak bisa memberi/menerima/mengerjakan tugas.
+-- Migrasi "tugas_perbaiki_tarik_lampiran_pengingat":
+--   kolom tugas.berkas {path:{jenis,nama,ket}}, perbaikan (alasan), sejak (mulai dipegang), ingat (pengingat yang sudah terkirim)
+--   tugas_aksi + aksi 'perbaiki' (selesai > dikerjakan) & 'tarik' (dari relawan ke admin); parameter baru p_berkas, p_batas
+--   boleh_baca_berkas: folder <uid>/tugas/ terbuka untuk tim dan orang di tugas.terlibat
+--   cron rasa-tugas-pengingat tiap 10 menit > tugas_pengingat(); hanya 07.00-20.59 WIB kecuali darurat
