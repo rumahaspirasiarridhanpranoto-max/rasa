@@ -8,7 +8,9 @@ const TST={baru:'Menunggu diterima',diterima:'Diterima',dikerjakan:'Sedang diker
 const TPILL={baru:'menunggu',diterima:'ditinjau',dikerjakan:'diproses',selesai:'selesai',batal:'batal'};
 const TPRI={biasa:'Biasa',penting:'⚠️ Penting',darurat:'🚨 Darurat'};
 const APIT={
- async semua(){if(DEMO)return LS.get('tugas',[]).slice().reverse();const {data,error}=await sb.from('tugas').select('*').order('updated_at',{ascending:false}).limit(300);if(error)throw Error(errMsg(error));return data||[]},
+ async semua(){if(DEMO)return LS.get('tugas',[]).slice().reverse();const {data,error}=await sb.from('tugas').select('*').order('updated_at',{ascending:false}).limit(1000);if(error)throw Error(errMsg(error));return data||[]},
+ // data ringkas semua tugas untuk hitungan dasbor (bertahap 1000 baris, jadi tidak terpotong)
+ async hitung(){if(DEMO)return LS.get('tugas',[]);const all=[];for(let i=0;;i+=1000){const {data,error}=await sb.from('tugas').select('id,status,batas,dari,pj,pemegang,pemegang_nama,pemegang_peran').order('id').range(i,i+999);if(error)throw Error(errMsg(error));all.push(...(data||[]));if((data||[]).length<1000)return all}},
  async satu(id){if(DEMO)return LS.get('tugas',[]).find(x=>x.id==id);const {data,error}=await sb.from('tugas').select('*').eq('id',id).single();if(error)throw Error(errMsg(error));return data},
  async buat(p){if(DEMO){const ls=LS.get('tugas',[]),id=ls.length+1,tj=LS.get('users',[]).find(u=>u.id===p.untuk)||{},t=nowISO(),sendiri=tj.id===ME.id;
    ls.push({...p,id,kode:'TG-'+String(id).padStart(4,'0'),dari:ME.id,dari_nama:ME.nama,pj:tj.role==='relawan'?ME.id:tj.id,pj_nama:tj.role==='relawan'?ME.nama:tj.nama,pemegang:tj.id,pemegang_nama:tj.nama,pemegang_peran:tj.role,perbantuan:tj.role==='relawan'&&tj.kelurahan!==p.kelurahan,status:sendiri?'dikerjakan':'baru',bukti:[],terlibat:[ME.id,tj.id],riwayat:[{t,oleh:ME.id,nama:ME.nama,aksi:'dibuat',catatan:sendiri?'Dikerjakan sendiri':'Perintah untuk '+tj.nama}],created_at:t,updated_at:t});LS.set('tugas',ls);return id}
@@ -30,15 +32,33 @@ const tLokasi=t=>[t.kelurahan,t.kecamatan].filter(Boolean).join(', ');
 function tItem(t){return `<div class="card li" onclick="push(()=>vTugasDetail(${t.id}))"><div><p class="k">${t.kode||''}${t.prioritas!=='biasa'?' · <b style="color:var(--r)">'+TPRI[t.prioritas]+'</b>':''}${tLewat(t)?' · <b style="color:var(--r)">lewat batas</b>':''}</p><h3>${esc(t.judul)}</h3><p>${esc(tLokasi(t)||'')}${t.pemegang_nama?' · 👤 '+esc(t.pemegang_nama)+(t.perbantuan?' (perbantuan)':''):''}</p></div><span class="pill ${TPILL[t.status]}">${TST[t.status]}</span></div>`}
 async function tugasBadge(){try{const ls=await APIT.semua();return ls.filter(t=>t.pemegang===ME.id&&['baru','diterima','dikerjakan'].includes(t.status)).length}catch(e){return 0}}
 
+// ---------- hitungan tugas: dasbor & rekap per orang ----------
+const TKEL={lewat:['Lewat batas','var(--r)',t=>tLewat(t)],baru:['Belum diterima','var(--b)',t=>t.status==='baru'],jalan:['Dikerjakan','var(--o)',t=>['diterima','dikerjakan'].includes(t.status)],selesai:['Selesai','var(--g)',t=>t.status==='selesai']};
+const TPER={admin:['Admin',t=>t.pemegang_peran!=='relawan'],tim:['Tim / relawan',t=>t.pemegang_peran==='relawan']};
+let TFIL=null;
+const tBuka=(st,peran,orang,nama)=>{TFIL={st,peran,orang,nama};TTAB=isTim()?'semua':'saya';push(vTugas)};
+const tStat=(ls,extra='')=>`<div class="stats">${Object.entries(TKEL).map(([k,[n,w,f]])=>`<div class="stat" style="cursor:pointer" onclick="tBuka('${k}'${extra})"><b style="color:${w}">${ls.filter(f).length}</b><span>${n}</span></div>`).join('')}</div>`;
+function tugasDash(ls){const j='<h3 class="sec">Tugas admin & tim</h3>';if(!ls)return j+'<div class="card empty">Hitungan tugas gagal dimuat. Coba buka lagi dasbor.</div>';
+ return j+tStat(ls)+`<div class="card">${Object.entries(TPER).map(([k,[n,f]])=>{const x=ls.filter(f),h=q=>x.filter(TKEL[q][2]).length;return `<div class="li" style="padding:8px 0;border-bottom:1px solid var(--l)" onclick="tBuka(null,'${k}')"><div><b>${n}</b><p class="muted">${h('baru')} belum diterima · ${h('jalan')} dikerjakan · ${h('selesai')} selesai</p></div>${h('lewat')?`<span class="pill ditolak">${h('lewat')} lewat batas</span>`:'<span class="muted">›</span>'}</div>`}).join('')}
+ <button class="btn o s" style="margin:12px 0 0" onclick="push(vTugasRekap)">👥 Rekap per orang</button></div>`}
+async function vTugasRekap(){if(!isTim())return pop();let ls,tm,lp;try{[ls,tm,lp]=await Promise.all([APIT.hitung(),API.tim(),API.semua()])}catch(e){toast(e.message);return pop()}
+ const orang=tm.filter(u=>['master','admin','relawan'].includes(u.role)&&(u.status==='aktif'||!u.status||ls.some(t=>t.pemegang===u.id))).map(u=>{const x=ls.filter(t=>t.pemegang===u.id),l=lp.filter(r=>r.ditugaskan_ke===u.id);return {u,x,pantau:ls.filter(t=>t.pj===u.id&&t.pemegang!==u.id&&!['selesai','batal'].includes(t.status)).length,lj:l.filter(r=>AKTIF.includes(r.status)).length,ls:l.filter(r=>r.status==='selesai').length,buka:x.filter(t=>!['selesai','batal'].includes(t.status)).length}}).sort((a,b)=>b.buka-a.buka||b.x.length-a.x.length);
+ const kartu=o=>`<div class="card"><div class="li" style="cursor:default"><div><h3>${esc(o.u.nama)}</h3><p class="muted">${esc([o.u.role==='relawan'?'Tim':o.u.role==='master'?'Master':'Admin',o.u.kelurahan||o.u.kecamatan].filter(Boolean).join(' · '))}</p></div></div>
+ <div style="margin-top:8px">${tStat(o.x,`,null,'${o.u.id}','${esc(String(o.u.nama||'').replace(/[\\'"]/g,''))}'`)}</div>${o.pantau?`<p class="muted">👀 Memantau ${o.pantau} tugas yang diteruskan ke tim</p>`:''}${o.lj||o.ls?`<p class="muted">📋 Laporan warga: ${o.lj} berjalan · ${o.ls} selesai</p>`:''}</div>`;
+ const bag=(n,f)=>{const x=orang.filter(o=>f(o.u.role));return `<h3 class="sec">${n} (${x.length})</h3>${x.map(kartu).join('')||'<div class="card empty">Belum ada.</div>'}`};
+ render(bar('Rekap tugas per orang','Dihitung dari siapa yang memegang tugas')+`<div class="w">${bag('Admin',r=>r!=='relawan')}${bag('Tim / relawan',r=>r==='relawan')}</div>`)}
+async function tugasSayaIsi(){const e=$('#tgsaya');if(!e)return;try{const ls=(await APIT.hitung()).filter(t=>t.pemegang===ME.id);if(ls.length)e.innerHTML=`<b style="display:block;margin:12px 0 8px">Tugas saya</b>`+tStat(ls)}catch(x){}}
+
 let TTAB='saya';
 async function vTugas(){let ls=[];try{ls=await APIT.semua()}catch(e){toast(e.message)}
  const tabs=[['saya','Untuk saya'],['dari','Dari saya'],...(isTim()?[['semua','Semua']]:[])];
- const f=TTAB==='saya'?ls.filter(t=>t.pemegang===ME.id):TTAB==='dari'?ls.filter(t=>t.dari===ME.id||t.pj===ME.id):ls;
+ const f=TTAB==='saya'?ls.filter(t=>t.pemegang===ME.id&&(!TFIL?.st||TKEL[TFIL.st][2](t))):TTAB==='dari'?ls.filter(t=>t.dari===ME.id||t.pj===ME.id):TFIL?ls.filter(t=>(!TFIL.st||TKEL[TFIL.st][2](t))&&(!TFIL.peran||TPER[TFIL.peran][1](t))&&(!TFIL.orang||t.pemegang===TFIL.orang)):ls;
  const buka=f.filter(t=>!['selesai','batal'].includes(t.status)),tutup=f.filter(t=>['selesai','batal'].includes(t.status));
  render(bar('Perintah & tugas',isMaster()?'Beri perintah ke admin, pantau sampai selesai':ME.role==='admin'?'Kerjakan sendiri atau tugaskan tim di wilayahnya':'Tugas untuk Anda dari admin')+`<div class="w">
  ${isTim()?`<button class="btn" style="margin:0 0 12px" onclick="TDRAFT=null;push(vTugasBaru)">＋ ${isMaster()?'Beri perintah ke admin':'Buat tugas'}</button>`:''}
- <div class="chips" style="margin-bottom:12px">${tabs.map(([k,n])=>`<span class="chip ${TTAB===k?'on':''}" onclick="TTAB='${k}';STACK.pop();push(vTugas)">${n}</span>`).join('')}</div>
- ${buka.map(tItem).join('')||'<div class="card empty">Tidak ada tugas yang berjalan.</div>'}
+ <div class="chips" style="margin-bottom:12px">${tabs.map(([k,n])=>`<span class="chip ${TTAB===k?'on':''}" onclick="TFIL=null;TTAB='${k}';STACK.pop();push(vTugas)">${n}</span>`).join('')}</div>
+ ${TFIL&&TTAB!=='dari'?`<div class="note" style="display:flex;justify-content:space-between;gap:10px"><span>Menampilkan: <b>${esc([TFIL.nama||(TFIL.peran&&TPER[TFIL.peran][0]),TFIL.st&&TKEL[TFIL.st][0]].filter(Boolean).join(' · '))}</b> (${f.length})</span><span style="cursor:pointer;font-weight:700" onclick="TFIL=null;STACK.pop();push(vTugas)">Hapus filter</span></div>`:''}
+ ${buka.map(tItem).join('')||`${tutup.length&&TFIL?'':'<div class="card empty">Tidak ada tugas yang berjalan.</div>'}`}
  ${tutup.length?`<h3 class="sec">Sudah ditutup</h3>${tutup.slice(0,30).map(tItem).join('')}`:''}</div>`)}
 
 // ---------- buat perintah / tugas ----------
