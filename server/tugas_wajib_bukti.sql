@@ -1,0 +1,3 @@
+-- RASA · 22 Des 2026 (diterapkan via migrasi Supabase "tugas_wajib_bukti")
+-- tugas_aksi(..., 'selesai', ...): ditolak bila p_bukti kosong atau bukan foto di folder <uid>/tugas/ milik pengirim.
+-- Pesan: 'Lampirkan minimal 1 foto bukti sebelum menyelesaikan tugas'
